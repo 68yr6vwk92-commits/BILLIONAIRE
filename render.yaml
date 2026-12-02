@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: billionaire-readonly-otc-bridge
+    runtime: python
+    plan: free
+    rootDir: bridge
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: PO_SSID
+        sync: false
+      - key: BRIDGE_TOKEN
+        generateValue: true
+      - key: OTC_SYMBOLS
+        value: EURUSD_otc,GBPUSD_otc,USDJPY_otc
