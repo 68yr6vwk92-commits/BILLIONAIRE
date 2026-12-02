@@ -120,7 +120,11 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         k1h = stochastic_k(c1h, 10)
         payout_raw = info.get("payout")
         payout = float(payout_raw) if payout_raw is not None else None
-        state = strategies[symbol].evaluate(symbol, k1h, k1m, payout, now)
+        tick_fresh = latest is not None and (time.time() - float(latest[0])) <= 15
+        if tick_fresh:
+            state = strategies[symbol].evaluate(symbol, k1h, k1m, payout, now)
+        else:
+            state = {"state": "stale_or_missing_tick", "signal": False}
         result.append({
             "symbol": symbol, "name": info.get("name"), "payout": payout,
             "available": bool(info.get("is_available")),
@@ -128,6 +132,7 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
             "stochastic": {"one_hour_k": k1h, "one_minute_k": k1m},
             "strategy": state,
             "history_ready": len(c1h) >= 10 and len(c1m) >= 10,
+            "tick_fresh": tick_fresh,
         })
     return {"source": "Pocket Option OTC WebSocket", "read_only": True,
             "observed_at_utc": now.isoformat(), "instruments": result}
