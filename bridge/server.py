@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pocketoptionapi import PocketOption
 from strategy import PairStrategy, stochastic_k, stochastic_d
-from candle_utils import add_tick, current_candles
+from candle_utils import add_tick, current_candles, tick_is_fresh, native_to_utc_timestamp
 
 SSID = os.environ.get("PO_SSID", "").strip()
 BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "").strip()
@@ -85,11 +85,11 @@ def collect_market_snapshot() -> dict[str, Any]:
         d1h = stochastic_d(c1h, 10, 5)
 
         tick_time_native = float(latest[0]) if latest else None
-        tick_time_utc = (tick_time_native - native_utc_offset) if tick_time_native is not None else None
+        tick_time_utc = native_to_utc_timestamp(tick_time_native, native_utc_offset)
         tick_price_value = float(latest[1]) if latest else None
         # updateStream timestamps are server-native (often UTC+2), while
         # get_server_timestamp() is UTC. Compare in the same clock domain.
-        tick_fresh = tick_time_native is not None and 0 <= (server_now_native - tick_time_native) <= 15
+        tick_fresh = tick_is_fresh(server_now_native, tick_time_native, 15)
         if tick_fresh:
             state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, now)
         else:
