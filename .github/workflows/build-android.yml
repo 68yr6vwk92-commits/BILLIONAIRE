@@ -21,6 +21,8 @@ jobs:
         run: flutter create . --platforms=android,ios --project-name billionaire
       - name: Install dependencies
         run: flutter pub get
+      - name: Run tests
+        run: flutter test
       - name: Build release APK
         run: flutter build apk --release
       - name: Upload APK artifact
