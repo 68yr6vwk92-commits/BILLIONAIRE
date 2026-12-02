@@ -1,12 +1,23 @@
 import unittest
 
-from candle_utils import add_tick, current_candles
+from candle_utils import add_tick, current_candles, tick_is_fresh, native_to_utc_timestamp
 
 
 class CandleAggregationTests(unittest.TestCase):
     def setUp(self):
         self.history = {}
         self.forming = {}
+
+    def test_broker_native_clock_freshness_and_utc_conversion(self):
+        utc_now = 1_800_000_000.0
+        native_offset = 7200.0
+        native_now = utc_now + native_offset
+        fresh_native_tick = native_now - 4
+        self.assertTrue(tick_is_fresh(native_now, fresh_native_tick, 15))
+        self.assertFalse(tick_is_fresh(native_now, native_now - 16, 15))
+        self.assertFalse(tick_is_fresh(native_now, native_now + 1, 15))
+        self.assertAlmostEqual(native_to_utc_timestamp(fresh_native_tick, native_offset), utc_now - 4)
+        self.assertIsNone(native_to_utc_timestamp(None, native_offset))
 
     def test_tick_updates_existing_current_historical_candle(self):
         self.history[("EURUSD_otc", 60)] = [
