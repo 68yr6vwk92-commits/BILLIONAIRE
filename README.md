@@ -38,9 +38,9 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 ## Unofficial Pocket Option read-only bridge (prototype)
 - `bridge/server.py` connects to the unofficial PocketOptionApi WebSocket client using `PO_SSID` as a private server environment secret.
 - The bridge subscribes to a maximum of five OTC symbols, loads historical 1-minute and 1-hour candles, incorporates buffered live ticks, and calculates intrabar %K.
-- `bridge/strategy.py` applies the requested 1H setup / 1M confirmation, cancellation thresholds, 85% payout minimum, and Tunisia 05:00–22:00 window. Missing history, missing payout, or stale ticks suppress confirmation.
+- `bridge/strategy.py` calculates raw %K (10, smoothing 1) and %D (5-period signal line), and applies the requested 1H %K setup / 1M %K confirmation, cancellation thresholds, 85% payout minimum, and Tunisia 05:00–22:00 window. Missing history, missing payout, or stale ticks suppress confirmation.
 - The bridge exposes read-only `/health` and `/v1/market` endpoints only. There are no trade execution routes.
-- Flutter displays the readings and strategy state while the Data Source screen is open. It polls every two seconds. Local/push notification delivery and background monitoring are not implemented yet.
+- Flutter displays %K/%D readings and strategy state while the Data Source screen is open. It polls every two seconds. Local/push notification delivery and background monitoring are not implemented yet.
 - `render.yaml` is an optional free-tier prototype deployment. Free hosting can sleep and is not suitable for guaranteed always-on alerts.
 - This protocol is unofficial and can break. Validate each live price and payout against the Pocket Option app. Never put SSID or bridge tokens in source code, commits, chat, or app source.
 - Unit tests: `python -m unittest discover -s bridge -p 'test_*.py'`.
