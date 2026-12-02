@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
         client.subscribe(symbol, period=60)
         for period in (60, 3600):
             try:
-                candles = client.get_historical_candles(symbol, period, offset=30) or []
+                candles = client.get_historical_candles(symbol, period, offset=9000) or []
                 history[(symbol, period)] = [
                     {"time": int(c["time"]), "open": float(c["open"]), "high": float(c["high"]),
                      "low": float(c["low"]), "close": float(c["close"])}
@@ -120,7 +120,8 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         k1h = stochastic_k(c1h, 10)
         payout_raw = info.get("payout")
         payout = float(payout_raw) if payout_raw is not None else None
-        tick_fresh = latest is not None and (time.time() - float(latest[0])) <= 15
+        server_now = float(client.get_server_timestamp())
+        tick_fresh = latest is not None and 0 <= (server_now - float(latest[0])) <= 15
         if tick_fresh:
             state = strategies[symbol].evaluate(symbol, k1h, k1m, payout, now)
         else:
