@@ -28,12 +28,12 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
   Future<void> _test() async {
     if(_url.text.trim().isEmpty||_token.text.trim().isEmpty){setState(()=>_status='Enter the bridge address and access token.');return;}
     _poller?.cancel();
-    await _refresh(showBusy:true);
+    await _refresh();
     if(_instruments.isNotEmpty){
       _poller=Timer.periodic(const Duration(seconds:2),(_)=>_refresh());
     }
   }
-  Future<void> _refresh({bool showBusy=false}) async {
+  Future<void> _refresh() async {
     if(_busy)return;
     if(mounted)setState(()=>_busy=true);
     try{
