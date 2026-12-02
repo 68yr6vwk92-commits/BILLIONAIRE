@@ -35,7 +35,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
   }
   Future<void> _refresh({bool showBusy=false}) async {
     if(_busy)return;
-    if(showBusy&&mounted)setState(()=>_busy=true);
+    if(mounted)setState(()=>_busy=true);
     try{
       final data=await _client.fetchMarket(_url.text,_token.text);
       await _storage.write(key:'po_bridge_url',value:_url.text.trim());
