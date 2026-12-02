@@ -171,8 +171,16 @@ async def scanner_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global client, latest_snapshot
-    if not SSID or not BRIDGE_TOKEN:
-        raise RuntimeError("Set PO_SSID and BRIDGE_TOKEN as private environment secrets.")
+    if not BRIDGE_TOKEN:
+        raise RuntimeError("Set BRIDGE_TOKEN as a private environment secret.")
+
+    # Allow the free bridge service to deploy before the user has safely
+    # configured their private Pocket Option session secret in Render.
+    # No market feed or signals are started in this mode.
+    if not SSID:
+        latest_snapshot = None
+        yield
+        return
 
     client = PocketOption(SSID)
     ok, error = client.connect()
@@ -207,16 +215,12 @@ async def lifespan(app: FastAPI):
         subscribed_count += 1
         subscribed_symbols.append(symbol)
 
-    # Let the first stream tick arrive before requesting history. The first
-    # updateStream tick lets the upstream client detect its UTC/native clock
-    # offset; history requests must use the native clock, not UTC.
     for symbol in subscribed_symbols:
         tick_deadline = time.time() + 8
         while time.time() < tick_deadline and not client.get_realtime_ticks(symbol, limit=1):
             time.sleep(0.1)
 
     for symbol in subscribed_symbols:
-        # Historical candle timestamps are in Pocket Option's native epoch.
         server_now_native = float(client.api.time_sync.get_server_native_time())
         for period in (60, 3600):
             try:
@@ -254,7 +258,6 @@ async def lifespan(app: FastAPI):
             client.disconnect_websocket()
             client = None
         latest_snapshot = None
-
 
 app = FastAPI(title="BILLIONAIRE Read-only OTC Bridge", lifespan=lifespan)
 
