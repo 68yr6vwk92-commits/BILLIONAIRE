@@ -8,10 +8,26 @@ class BridgeInstrument {
   final bool available;
   final double? price;
   final DateTime? tickTime;
-  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime});
+  final double? oneHourK;
+  final double? oneMinuteK;
+  final String strategyState;
+  final bool historyReady;
+  final bool signal;
+  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.signal=false});
   factory BridgeInstrument.fromJson(Map<String,dynamic> j) {
     final tick=j['tick'] as Map<String,dynamic>?;
-    return BridgeInstrument(symbol:j['symbol'] as String,name:j['name'] as String?,payout:(j['payout'] as num?)?.toDouble(),available:j['available']==true,price:(tick?['price'] as num?)?.toDouble(),tickTime:(tick?['time'] as num?)==null?null:DateTime.fromMillisecondsSinceEpoch(((tick!['time'] as num).toDouble()*1000).round(),isUtc:true));
+    final stoch=j['stochastic'] as Map<String,dynamic>? ?? const {};
+    final strategy=j['strategy'] as Map<String,dynamic>? ?? const {};
+    return BridgeInstrument(
+      symbol:j['symbol'] as String,name:j['name'] as String?,
+      payout:(j['payout'] as num?)?.toDouble(),available:j['available']==true,
+      price:(tick?['price'] as num?)?.toDouble(),
+      tickTime:(tick?['time'] as num?)==null?null:DateTime.fromMillisecondsSinceEpoch(((tick!['time'] as num).toDouble()*1000).round(),isUtc:true),
+      oneHourK:(stoch['one_hour_k'] as num?)?.toDouble(),
+      oneMinuteK:(stoch['one_minute_k'] as num?)?.toDouble(),
+      strategyState:strategy['state'] as String? ?? 'waiting_for_verified_data',
+      historyReady:j['history_ready']==true,signal:strategy['signal']==true,
+    );
   }
 }
 class PocketBridgeClient {
