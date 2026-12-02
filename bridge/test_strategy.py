@@ -18,6 +18,14 @@ class StrategyTests(unittest.TestCase):
         self.assertTrue(result["signal"])
         self.assertEqual(result["notification"], "EURUSD_otc")
 
+    def test_signal_emits_once_until_condition_reenters(self):
+        s = PairStrategy()
+        now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+        self.assertTrue(s.evaluate("EUR/USD OTC", 95, 95, 90, now)["signal"])
+        self.assertFalse(s.evaluate("EUR/USD OTC", 95, 96, 90, now)["signal"])
+        self.assertFalse(s.evaluate("EUR/USD OTC", 95, 90, 90, now)["signal"])
+        self.assertTrue(s.evaluate("EUR/USD OTC", 95, 95, 90, now)["signal"])
+
     def test_upper_cancel_below_94(self):
         s = PairStrategy()
         now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
