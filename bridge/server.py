@@ -94,6 +94,10 @@ def collect_market_snapshot() -> dict[str, Any]:
             state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, now)
         else:
             state = {"state": "stale_or_missing_tick", "signal": False}
+            # Never deliver an old confirmation after its quote has gone stale.
+            for event_id, event in list(pending_notifications.items()):
+                if event["symbol"] == symbol:
+                    pending_notifications.pop(event_id, None)
 
         # Keep each confirmed event available until the app acknowledges it.
         if state.get("signal") and not any(
@@ -110,7 +114,7 @@ def collect_market_snapshot() -> dict[str, Any]:
                 pending_notifications.pop(event_id, None)
         pending_event = next(
             ((event_id, event) for event_id, event in list(pending_notifications.items())
-             if event["symbol"] == symbol),
+             if tick_fresh and event["symbol"] == symbol),
             None,
         )
         if pending_event is not None:
