@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../data/pocket_bridge_client.dart';
@@ -11,8 +12,10 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
   final _url=TextEditingController();
   final _token=TextEditingController();
   final _client=PocketBridgeClient();
+  Timer? _poller;
   bool _busy=false;
   String _status='Bridge not connected';
+  DateTime? _lastUpdated;
   List<BridgeInstrument> _instruments=[];
   @override void initState(){super.initState();_load();}
   Future<void> _load() async {
@@ -24,51 +27,66 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
   }
   Future<void> _test() async {
     if(_url.text.trim().isEmpty||_token.text.trim().isEmpty){setState(()=>_status='Enter the bridge address and access token.');return;}
-    setState(()=>_busy=true);
+    _poller?.cancel();
+    await _refresh(showBusy:true);
+    if(_instruments.isNotEmpty){
+      _poller=Timer.periodic(const Duration(seconds:2),(_)=>_refresh());
+    }
+  }
+  Future<void> _refresh({bool showBusy=false}) async {
+    if(_busy)return;
+    if(showBusy&&mounted)setState(()=>_busy=true);
     try{
       final data=await _client.fetchMarket(_url.text,_token.text);
       await _storage.write(key:'po_bridge_url',value:_url.text.trim());
       await _storage.write(key:'po_bridge_token',value:_token.text.trim());
       if(!mounted)return;
-      setState(()=>{_busy=false,_instruments=data,_status:data.isEmpty?'Connected, but no available OTC pairs were returned.':'Connected to Pocket Option OTC market feed.'});
-    }catch(e){if(!mounted)return;setState(()=>{_busy=false,_status='Connection failed: $e'});}
+      setState(()=>{_busy=false,_instruments=data,_lastUpdated=DateTime.now(),_status:data.isEmpty?'Connected, but no OTC pairs are available.':'LIVE CONNECTION · polling every 2 seconds'});
+    }catch(e){
+      if(!mounted)return;
+      setState(()=>{_busy=false,_status='Connection failed: $e'});
+      _poller?.cancel();
+    }
   }
   Future<void> _clear() async {
+    _poller?.cancel();
     await _storage.delete(key:'po_bridge_url');
     await _storage.delete(key:'po_bridge_token');
     _url.clear();_token.clear();
-    if(mounted)setState(()=>{_instruments=[],_status='Bridge settings removed from this device.'});
+    if(mounted)setState(()=>{_instruments=[],_lastUpdated=null,_status='Bridge settings removed from this device.'});
   }
-  @override void dispose(){_url.dispose();_token.dispose();_client.close();super.dispose();}
+  @override void dispose(){_poller?.cancel();_url.dispose();_token.dispose();_client.close();super.dispose();}
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('POCKET OPTION DATA BRIDGE')),
     body:ListView(padding:const EdgeInsets.all(20),children:[
       const Text('READ-ONLY OTC CONNECTION',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold,letterSpacing:1.3)),
       const SizedBox(height:10),
-      const Text('The SSID stays on your trusted computer/server as an environment secret. Never paste it into this app, chat, or GitHub. This screen connects to your private read-only bridge using a separate access token.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
+      const Text('The SSID stays on your trusted computer/server as an environment secret. Never paste it into this app, chat, or GitHub. This screen connects to your private bridge using a separate access token.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
       const SizedBox(height:18),
       TextField(controller:_url,keyboardType:TextInputType.url,autocorrect:false,decoration:const InputDecoration(labelText:'Bridge URL',hintText:'https://your-private-bridge.example',border:OutlineInputBorder())),
       const SizedBox(height:12),
       TextField(controller:_token,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Bridge access token',border:OutlineInputBorder())),
       const SizedBox(height:12),
-      FilledButton(onPressed:_busy?null:_test,child:_busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('SAVE & TEST LIVE OTC FEED')),
+      FilledButton(onPressed:_busy?null:_test,child:_busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('CONNECT & MONITOR LIVE FEED')),
       TextButton(onPressed:_busy?null:_clear,child:const Text('Remove saved bridge settings')),
       const SizedBox(height:14),
       Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:const Color(0xFF171126),borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         const Text('CONNECTION STATUS',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold)),
         const SizedBox(height:8),Text(_status,style:const TextStyle(height:1.4)),
+        if(_lastUpdated!=null)Text('Last refresh: ${_lastUpdated!.toLocal().toString().substring(11,19)}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:11)),
         for(final item in _instruments)...[
           const Divider(height:18),
           Text(item.name??item.symbol,style:const TextStyle(fontWeight:FontWeight.bold)),
-          Text('Payout: ${item.payout==null?'Unavailable':'${item.payout!.toStringAsFixed(0)}%'}  •  Tick: ${item.price?.toString()??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8))),
+          Text('Payout: ${item.payout==null?'Unavailable':'${item.payout!.toStringAsFixed(0)}%'}  •  Price: ${item.price?.toString()??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8))),
+          Text('Market: ${item.available?'Available':'Unavailable'}  •  Tick time: ${item.tickTime?.toLocal().toString()??'No tick received'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:11)),
         ]
       ])),
       const SizedBox(height:18),
       const Text('SETUP REQUIREMENT',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold)),
       const SizedBox(height:8),
-      const Text('The Python bridge in the BILLIONAIRE GitHub repository must be running on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. It supports up to five OTC symbols. A free always-on server is not guaranteed; the host must remain online.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
+      const Text('A Python bridge must be running continuously on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. The bridge supports up to five OTC symbols. The app polls the bridge every two seconds while this screen is open; it does not yet run in the background or generate strategy alerts.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
       const SizedBox(height:10),
-      const Text('Unofficial Pocket Option protocol. Connection or payout data may stop working if the platform changes its service. Live strategy alerts remain disabled until candle history, intrabar calculations and feed matching are verified.',style:TextStyle(color:Colors.orangeAccent,height:1.5)),
+      const Text('Unofficial Pocket Option protocol. Verify each displayed price and payout against your Pocket Option app. Missing or stale data must not be treated as a signal.',style:TextStyle(color:Colors.orangeAccent,height:1.5)),
     ])
   );
 }
