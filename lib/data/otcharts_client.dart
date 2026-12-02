@@ -67,7 +67,6 @@ class OtcChartsClient {
 
   Future<OtcPairSnapshot> fetchPairSnapshot(String apiKey, OtcInstrument instrument) async {
     if (instrument.open != true) throw OtcDataException('${instrument.name} is not currently open for trading.');
-    if (instrument.payout == null) throw OtcDataException('Payout is unavailable for ${instrument.name}; the 85% filter cannot be verified.');
     final calculator = const StochasticCalculator(period: 10, smoothK: 1, dPeriod: 5);
     final oneHourCandles = await fetchCandles(apiKey, instrument.symbol, 3600, limit: 30);
     final oneMinuteCandles = await fetchCandles(apiKey, instrument.symbol, 60, limit: 30);
@@ -84,10 +83,9 @@ class OtcChartsClient {
 class OtcInstrument {
   final String symbol;
   final String name;
-  final double? payout;
   final bool? open;
-  const OtcInstrument({required this.symbol, required this.name, this.payout, this.open});
-  factory OtcInstrument.fromJson(Map<String, dynamic> json) => OtcInstrument(symbol: json['symbol'] as String, name: json['name'] as String, payout: (json['payout'] as num?)?.toDouble(), open: json['open'] as bool?);
+  const OtcInstrument({required this.symbol, required this.name, this.open});
+  factory OtcInstrument.fromJson(Map<String, dynamic> json) => OtcInstrument(symbol: json['symbol'] as String, name: json['name'] as String, open: json['open'] as bool?);
 }
 
 class OtcDataException implements Exception {
