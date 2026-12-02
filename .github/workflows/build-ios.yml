@@ -17,6 +17,8 @@ jobs:
         run: flutter create . --platforms=ios --project-name billionaire
       - name: Install dependencies
         run: flutter pub get
+      - name: Run tests
+        run: flutter test
       - name: Build unsigned iOS archive and IPA
         run: flutter build ipa --release --no-codesign
       - name: Upload unsigned IPA
