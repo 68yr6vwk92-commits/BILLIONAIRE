@@ -54,8 +54,8 @@ class PocketBridgeClient {
     return (json['instruments'] as List<dynamic>? ?? const []).map((e)=>BridgeInstrument.fromJson(e as Map<String,dynamic>)).toList();
   }
   Future<void> acknowledgeNotification(String baseUrl,String token,String eventId) async {
-    final base=baseUrl.trim().replaceFirst(RegExp(r'/+}
-),'');
+    var base=baseUrl.trim();
+    while(base.endsWith('/')) { base=base.substring(0,base.length-1); }
     final response=await _http.post(
       Uri.parse('$base/v1/notifications/$eventId/ack'),
       headers:{'Authorization':'Bearer ${token.trim()}','Accept':'application/json'},
