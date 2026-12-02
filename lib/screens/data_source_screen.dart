@@ -126,7 +126,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
         for(final item in _instruments)...[
           const Divider(height:18),
           Text(item.name??item.symbol,style:const TextStyle(fontWeight:FontWeight.bold)),
-          Text('Payout: ${item.payout==null?'Unavailable':'${item.payout!.toStringAsFixed(0)}%'}  •  Price: ${item.price?.toString()??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8))),
+          Text('Price: ${item.price?.toString()??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8))),
           Text('Market: ${item.available?'Available':'Unavailable'}  •  Tick time: ${item.tickTime?.toLocal().toString()??'No tick received'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:11)),
           Text('Stochastic %K 1H: ${item.oneHourK?.toStringAsFixed(2)??'Waiting'}  |  1M: ${item.oneMinuteK?.toStringAsFixed(2)??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:12)),
           Text('Stochastic %D 1H: ${item.oneHourD?.toStringAsFixed(2)??'Waiting'}  |  1M: ${item.oneMinuteD?.toStringAsFixed(2)??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:11)),
