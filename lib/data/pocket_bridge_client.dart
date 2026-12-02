@@ -26,7 +26,7 @@ class PocketBridgeClient {
     if(response.statusCode!=200) throw Exception('Bridge returned HTTP ${response.statusCode}: ${response.body}');
     final json=jsonDecode(response.body) as Map<String,dynamic>;
     if(json['read_only']!=true || json['source']!='Pocket Option OTC WebSocket') throw const FormatException('Unrecognized market source.');
-    return (json['instruments'] as List<dynamic>???const[]).map((e)=>BridgeInstrument.fromJson(e as Map<String,dynamic>)).toList();
+    return (json['instruments'] as List<dynamic>? ?? const []).map((e)=>BridgeInstrument.fromJson(e as Map<String,dynamic>)).toList();
   }
   void close()=>_http.close();
 }
