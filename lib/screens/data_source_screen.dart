@@ -109,7 +109,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
           Text('Stochastic %K 1H: ${item.oneHourK?.toStringAsFixed(2)??'Waiting'}  |  1M: ${item.oneMinuteK?.toStringAsFixed(2)??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:12)),
           Text('Stochastic %D 1H: ${item.oneHourD?.toStringAsFixed(2)??'Waiting'}  |  1M: ${item.oneMinuteD?.toStringAsFixed(2)??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:11)),
           Text('Strategy: ${item.strategyState.replaceAll('_',' ').toUpperCase()}  •  History: ${item.historyReady?'Ready':'Collecting'}  •  Tick: ${item.tickFresh?'Fresh':'Stale'}',style:TextStyle(color:item.signal?Colors.greenAccent:const Color(0xFFB9B1C8),fontSize:11,fontWeight:FontWeight.w600)),
-          if(item.signal) const Text('CONFIRMED CONDITION — NOTIFICATION DELIVERY NOT ENABLED',style:TextStyle(color:Colors.greenAccent,fontSize:10)),
+          if(item.signal) const Text('CONFIRMED CONDITION',style:TextStyle(color:Colors.greenAccent,fontSize:10)),
         ]
       ])),
       const SizedBox(height:18),
