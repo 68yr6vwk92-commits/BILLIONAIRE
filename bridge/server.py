@@ -1,7 +1,7 @@
 """Read-only Pocket Option OTC bridge. No trade endpoints are exposed."""
 import os
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -17,7 +17,8 @@ client: PocketOption | None = None
 history: dict[tuple[str, int], list[dict]] = {}
 forming: dict[tuple[str, int], dict] = {}
 strategies: dict[str, PairStrategy] = defaultdict(PairStrategy)
-last_tick_seen: dict[str, float] = {}
+seen_tick_order: dict[str, deque] = defaultdict(lambda: deque(maxlen=2000))
+seen_tick_set: dict[str, set[tuple[float, float]]] = defaultdict(set)
 
 def display_pair(symbol: str) -> str:
     raw = symbol.removesuffix("_otc").replace("/", "").upper()
@@ -113,12 +114,18 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
             continue
         ticks = client.get_realtime_ticks(symbol, limit=500) or []
         latest = ticks[-1] if ticks else None
-        for tick_time, tick_price in ticks:
+        for tick_time, tick_price in sorted(ticks, key=lambda item: float(item[0])):
             ts, price = float(tick_time), float(tick_price)
-            if ts > last_tick_seen.get(symbol, 0):
-                add_tick(symbol, ts, price, 60)
-                add_tick(symbol, ts, price, 3600)
-                last_tick_seen[symbol] = ts
+            tick_key = (ts, price)
+            if tick_key in seen_tick_set[symbol]:
+                continue
+            order = seen_tick_order[symbol]
+            if len(order) == order.maxlen:
+                seen_tick_set[symbol].discard(order[0])
+            order.append(tick_key)
+            seen_tick_set[symbol].add(tick_key)
+            add_tick(symbol, ts, price, 60)
+            add_tick(symbol, ts, price, 3600)
         if latest:
             ts, price = float(latest[0]), float(latest[1])
         c1m = current_candles(symbol, 60)
