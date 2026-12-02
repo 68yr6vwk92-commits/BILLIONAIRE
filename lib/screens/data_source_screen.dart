@@ -87,7 +87,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
       const SizedBox(height:18),
       const Text('SETUP REQUIREMENT',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold)),
       const SizedBox(height:8),
-      const Text('A Python bridge must be running continuously on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. The bridge supports up to five OTC symbols. The app polls the bridge every two seconds while this screen is open; it does not yet run in the background or generate strategy alerts.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
+      const Text('A Python bridge must be running continuously on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. The bridge supports up to five OTC symbols. The app polls the bridge every two seconds while this screen is open and displays strategy confirmations for validation. It does not yet send notifications or monitor in the background.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
       const SizedBox(height:10),
       const Text('Unofficial Pocket Option protocol. Verify each displayed price and payout against your Pocket Option app. Missing or stale data must not be treated as a signal.',style:TextStyle(color:Colors.orangeAccent,height:1.5)),
     ])
