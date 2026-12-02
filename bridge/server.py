@@ -123,7 +123,7 @@ def collect_market_snapshot() -> dict[str, Any]:
 
 async def scanner_loop() -> None:
     """Keep processing ticks even when no phone is currently requesting /v1/market."""
-    global scanner_error
+    global latest_snapshot, scanner_error
     while True:
         try:
             await asyncio.to_thread(collect_market_snapshot)
