@@ -1,5 +1,7 @@
 # BILLIONAIRE
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/68yr6vwk92-commits/BILLIONAIRE)
+
 A read-only Pocket Option OTC signal companion built with Flutter for Android and iOS.
 
 ## Current prototype
