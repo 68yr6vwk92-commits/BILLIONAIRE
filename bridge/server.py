@@ -17,7 +17,7 @@ client: PocketOption | None = None
 history: dict[tuple[str, int], list[dict]] = {}
 forming: dict[tuple[str, int], dict] = {}
 strategies: dict[str, PairStrategy] = defaultdict(PairStrategy)
-last_tick_seen: dict[str, tuple[float, float]] = {}
+last_tick_seen: dict[str, float] = {}
 
 def authorize(authorization: str | None) -> None:
     if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
@@ -104,14 +104,16 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         info = assets.get(symbol)
         if not info or not info.get("is_available"):
             continue
-        ticks = client.get_realtime_ticks(symbol, limit=5) or []
+        ticks = client.get_realtime_ticks(symbol, limit=500) or []
         latest = ticks[-1] if ticks else None
-        if latest:
-            ts, price = float(latest[0]), float(latest[1])
-            if last_tick_seen.get(symbol) != (ts, price):
-                last_tick_seen[symbol] = (ts, price)
+        for tick_time, tick_price in ticks:
+            ts, price = float(tick_time), float(tick_price)
+            if ts > last_tick_seen.get(symbol, 0):
                 add_tick(symbol, ts, price, 60)
                 add_tick(symbol, ts, price, 3600)
+                last_tick_seen[symbol] = ts
+        if latest:
+            ts, price = float(latest[0]), float(latest[1])
         c1m = current_candles(symbol, 60)
         c1h = current_candles(symbol, 3600)
         k1m = stochastic_k(c1m, 10)
