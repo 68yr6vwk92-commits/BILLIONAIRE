@@ -36,6 +36,18 @@ class OtcChartsClient {
     }).toList();
   }
 
+  Future<OtcPairSnapshot> fetchPairSnapshot(String apiKey, OtcInstrument instrument) async {
+    if (instrument.open != true) throw OtcDataException('${instrument.name} is not currently open for trading.');
+    if (instrument.payout == null) throw OtcDataException('Payout is unavailable for ${instrument.name}; the 85% filter cannot be verified.');
+    final calculator = const StochasticCalculator(period: 10, smoothK: 1, dPeriod: 5);
+    final oneHourCandles = await fetchCandles(apiKey, instrument.symbol, 3600, limit: 30);
+    final oneMinuteCandles = await fetchCandles(apiKey, instrument.symbol, 60, limit: 30);
+    final oneHour = calculator.calculate(oneHourCandles);
+    final oneMinute = calculator.calculate(oneMinuteCandles);
+    if (oneHour == null || oneMinute == null) throw OtcDataException('Not enough candle history for ${instrument.name}.');
+    return OtcPairSnapshot(instrument: instrument, oneHour: oneHour, oneMinute: oneMinute, observedAtUtc: DateTime.now().toUtc());
+  }
+
   Future<Map<String, dynamic>> fetchUsage(String apiKey) => _get('/v1/usage', apiKey);
   void close() => _http.close();
 }
@@ -53,4 +65,12 @@ class OtcDataException implements Exception {
   final String message;
   const OtcDataException(this.message);
   @override String toString() => message;
+}
+
+class OtcPairSnapshot {
+  final OtcInstrument instrument;
+  final StochasticValue oneHour;
+  final StochasticValue oneMinute;
+  final DateTime observedAtUtc;
+  const OtcPairSnapshot({required this.instrument, required this.oneHour, required this.oneMinute, required this.observedAtUtc});
 }
