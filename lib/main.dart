@@ -1,3 +1,4 @@
+import 'screens/data_source_screen.dart';
 import 'package:flutter/material.dart';
 void main() => runApp(const App());
 const bg = Color(0xFF080610), panel = Color(0xFF171126), purple = Color(0xFF9B5CFF), gold = Color(0xFFFFD36A), muted = Color(0xFF9B93AD);
@@ -11,7 +12,7 @@ class Home extends StatelessWidget {
  const Row(children:[Icon(Icons.bolt,color:gold,size:34),SizedBox(width:10),Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('BILLIONAIRE',style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,letterSpacing:2)),Text('OTC SIGNAL COMPANION',style:TextStyle(color:muted,fontSize:9,letterSpacing:1.5))])]),
  const SizedBox(height:28),
  Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(borderRadius:BorderRadius.circular(24),gradient:const LinearGradient(colors:[Color(0xFF321B50),Color(0xFF120D20),panel]),border:Border.all(color:purple)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- const Text('SYSTEM STATUS  •  TEST MODE',style:TextStyle(color:gold,fontSize:10,letterSpacing:1.2)),const SizedBox(height:20),const Text('The hunt begins.',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Your dashboard is ready. Live OTC data is not connected yet.',style:TextStyle(color:muted,height:1.5)),const SizedBox(height:18),OutlinedButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const Diagnostics())),child:const Text('OPEN DIAGNOSTICS'))
+ const Text('SYSTEM STATUS  •  TEST MODE',style:TextStyle(color:gold,fontSize:10,letterSpacing:1.2)),const SizedBox(height:20),const Text('The hunt begins.',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Your dashboard is ready. Live OTC data is not connected yet.',style:TextStyle(color:muted,height:1.5)),const SizedBox(height:18),Wrap(spacing:10,runSpacing:8,children:[OutlinedButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const Diagnostics())),child:const Text('OPEN DIAGNOSTICS')),OutlinedButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const DataSourceScreen())),child:const Text('DATA SOURCE'))])
  ])),
  const SizedBox(height:25),const Heading('STRATEGY PROFILE'),const SizedBox(height:12),
  const Info(Icons.multiline_chart,'Stochastic Oscillator','10 / 1 / 5'),const Info(Icons.schedule,'Timeframes','1H + 1M · Intrabar'),const Info(Icons.tune,'Trigger levels','95 / 5'),const Info(Icons.payments,'Minimum payout','85%'),
