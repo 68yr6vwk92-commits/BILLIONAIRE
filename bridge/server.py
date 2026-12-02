@@ -72,7 +72,8 @@ async def lifespan(app: FastAPI):
         info = assets.get(symbol)
         if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
             continue
-        client.subscribe(symbol, period=60)
+        if not client.subscribe(symbol, period=60):
+            raise RuntimeError(f"Could not subscribe to live OTC stream for {symbol}.")
         for period in (60, 3600):
             try:
                 candles = client.get_historical_candles(symbol, period, offset=9000) or []
