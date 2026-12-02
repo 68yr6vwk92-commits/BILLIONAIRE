@@ -19,6 +19,12 @@ forming: dict[tuple[str, int], dict] = {}
 strategies: dict[str, PairStrategy] = defaultdict(PairStrategy)
 last_tick_seen: dict[str, float] = {}
 
+def display_pair(symbol: str) -> str:
+    raw = symbol.removesuffix("_otc").replace("/", "").upper()
+    if len(raw) == 6:
+        return f"{raw[:3]}/{raw[3:]} OTC"
+    return symbol.replace("_", " ").upper()
+
 def authorize(authorization: str | None) -> None:
     if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -123,7 +129,7 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         server_now = float(client.get_server_timestamp())
         tick_fresh = latest is not None and 0 <= (server_now - float(latest[0])) <= 15
         if tick_fresh:
-            state = strategies[symbol].evaluate(symbol, k1h, k1m, payout, now)
+            state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, payout, now)
         else:
             state = {"state": "stale_or_missing_tick", "signal": False}
         result.append({
