@@ -1,22 +1,54 @@
-"""Read-only Pocket Option OTC bridge. Never exposes order/trading methods."""
+"""Read-only Pocket Option OTC bridge. No trade endpoints are exposed."""
 import os
 import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
 from pocketoptionapi import PocketOption
+from strategy import PairStrategy, stochastic_k
 
 SSID = os.environ.get("PO_SSID", "").strip()
 BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "").strip()
 SYMBOLS = [s.strip() for s in os.environ.get("OTC_SYMBOLS", "EURUSD_otc,GBPUSD_otc,USDJPY_otc").split(",") if s.strip()][:5]
 client: PocketOption | None = None
+history: dict[tuple[str, int], list[dict]] = {}
+forming: dict[tuple[str, int], dict] = {}
+strategies: dict[str, PairStrategy] = defaultdict(PairStrategy)
+last_tick_seen: dict[str, tuple[float, float]] = {}
+
+def authorize(authorization: str | None) -> None:
+    if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+def add_tick(symbol: str, timestamp: float, price: float, period: int) -> None:
+    key = (symbol, period)
+    bucket = int(timestamp // period) * period
+    candle = forming.get(key)
+    if candle is None or candle["time"] != bucket:
+        if candle is not None:
+            history.setdefault(key, []).append(candle)
+            history[key] = history[key][-80:]
+        forming[key] = {"time": bucket, "open": price, "high": price, "low": price, "close": price}
+    else:
+        candle["high"] = max(candle["high"], price)
+        candle["low"] = min(candle["low"], price)
+        candle["close"] = price
+
+def current_candles(symbol: str, period: int) -> list[dict]:
+    rows = list(history.get((symbol, period), []))
+    live = forming.get((symbol, period))
+    if live is not None:
+        rows.append(live)
+    return rows
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global client
     if not SSID or not BRIDGE_TOKEN:
-        raise RuntimeError("Set PO_SSID and BRIDGE_TOKEN as environment secrets; never put them in source code.")
+        raise RuntimeError("Set PO_SSID and BRIDGE_TOKEN as private environment secrets.")
     client = PocketOption(SSID)
     ok, error = client.connect()
     if not ok:
@@ -35,6 +67,16 @@ async def lifespan(app: FastAPI):
         if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
             continue
         client.subscribe(symbol, period=60)
+        for period in (60, 3600):
+            try:
+                candles = client.get_historical_candles(symbol, period, offset=30) or []
+                history[(symbol, period)] = [
+                    {"time": int(c["time"]), "open": float(c["open"]), "high": float(c["high"]),
+                     "low": float(c["low"]), "close": float(c["close"])}
+                    for c in candles if all(k in c for k in ("time", "open", "high", "low", "close"))
+                ][-80:]
+            except Exception:
+                history[(symbol, period)] = []
     yield
     if client:
         client.disconnect_websocket()
@@ -42,14 +84,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="BILLIONAIRE Read-only OTC Bridge", lifespan=lifespan)
 
-def authorize(authorization: str | None) -> None:
-    if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
 @app.get("/health")
 def health(authorization: str | None = Header(default=None)):
     authorize(authorization)
-    return {"connected": bool(client and client.check_connect()), "time_synced": bool(client and client.is_time_synced())}
+    return {"connected": bool(client and client.check_connect()),
+            "time_synced": bool(client and client.is_time_synced())}
 
 @app.get("/v1/market")
 def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
@@ -58,15 +97,37 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail="Market feed unavailable")
     assets = client.get_assets() or {}
     result = []
+    now = datetime.now(timezone.utc)
     for symbol in SYMBOLS:
         if not symbol.lower().endswith("_otc"):
             continue
         info = assets.get(symbol)
         if not info or not info.get("is_available"):
             continue
-        ticks = client.get_realtime_ticks(symbol, limit=1) or []
-        last_tick = ticks[-1] if ticks else None
-        result.append({"symbol": symbol, "name": info.get("name"), "payout": info.get("payout"), "available": bool(info.get("is_available")), "tick": ({"time": last_tick[0], "price": last_tick[1]} if last_tick else None)})
-    return {"source": "Pocket Option OTC WebSocket", "read_only": True, "instruments": result}
+        ticks = client.get_realtime_ticks(symbol, limit=5) or []
+        latest = ticks[-1] if ticks else None
+        if latest:
+            ts, price = float(latest[0]), float(latest[1])
+            if last_tick_seen.get(symbol) != (ts, price):
+                last_tick_seen[symbol] = (ts, price)
+                add_tick(symbol, ts, price, 60)
+                add_tick(symbol, ts, price, 3600)
+        c1m = current_candles(symbol, 60)
+        c1h = current_candles(symbol, 3600)
+        k1m = stochastic_k(c1m, 10)
+        k1h = stochastic_k(c1h, 10)
+        payout_raw = info.get("payout")
+        payout = float(payout_raw) if payout_raw is not None else None
+        state = strategies[symbol].evaluate(symbol, k1h, k1m, payout, now)
+        result.append({
+            "symbol": symbol, "name": info.get("name"), "payout": payout,
+            "available": bool(info.get("is_available")),
+            "tick": ({"time": ts, "price": price} if latest else None),
+            "stochastic": {"one_hour_k": k1h, "one_minute_k": k1m},
+            "strategy": state,
+            "history_ready": len(c1h) >= 10 and len(c1m) >= 10,
+        })
+    return {"source": "Pocket Option OTC WebSocket", "read_only": True,
+            "observed_at_utc": now.isoformat(), "instruments": result}
 
-# Deliberately no buy/order endpoints. Do not add trade execution to this bridge.
+# Deliberately no buy/order endpoints.
