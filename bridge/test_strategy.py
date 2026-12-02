@@ -1,11 +1,16 @@
 import unittest
 from datetime import datetime, timezone
-from strategy import PairStrategy, stochastic_k
+from strategy import PairStrategy, stochastic_k, stochastic_d
 
 class StrategyTests(unittest.TestCase):
     def test_stochastic_k_bounds_and_calculation(self):
         candles = [{"high": 10.0, "low": 0.0, "close": float(i)} for i in range(1, 11)]
         self.assertAlmostEqual(stochastic_k(candles, 10), 100.0)
+
+    def test_stochastic_d_requires_fourteen_bars(self):
+        candles = [{"high": 10.0, "low": 0.0, "close": float(i)} for i in range(1, 15)]
+        self.assertIsNotNone(stochastic_d(candles, 10, 5))
+        self.assertIsNone(stochastic_d(candles[:13], 10, 5))
 
     def test_requires_history(self):
         self.assertIsNone(stochastic_k([{"high": 1, "low": 0, "close": 1}], 10))
