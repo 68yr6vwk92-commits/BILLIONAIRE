@@ -276,6 +276,13 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
 def acknowledge_notification(event_id: str, authorization: str | None = Header(default=None)):
     authorize(authorization)
     acknowledged = pending_notifications.pop(event_id, None) is not None
+    if acknowledged and latest_snapshot is not None:
+        for instrument in latest_snapshot.get("instruments", []):
+            state = instrument.get("strategy", {})
+            if state.get("notification_event_id") == event_id:
+                state["signal"] = False
+                state.pop("notification", None)
+                state.pop("notification_event_id", None)
     return {"acknowledged": acknowledged}
 
 
