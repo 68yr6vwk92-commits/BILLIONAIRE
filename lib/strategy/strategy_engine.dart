@@ -16,9 +16,6 @@ class StrategySignal {
 }
 
 class StrategyEngine {
-  StrategyEngine({this.minimumPayout = 85.0});
-
-  final double minimumPayout;
   final Map<String, SignalSide> _pending = {};
 
   bool isWithinMonitoringWindow(DateTime tunisianLocalTime) {
@@ -26,13 +23,11 @@ class StrategyEngine {
     return minutes >= 5 * 60 && minutes < 22 * 60;
   }
 
-  /// Values are live %K readings. Call on every quote update, not only candle close.
-  /// The caller must supply verified platform-matched values and payout.
+  /// Live %K values, evaluated on each quote update. Payout is not part of the strategy.
   StrategySignal? evaluate({
     required String pair,
     required double oneHourK,
     required double oneMinuteK,
-    required double payoutPercent,
     required DateTime tunisianLocalTime,
   }) {
     if (!isWithinMonitoringWindow(tunisianLocalTime)) {
@@ -61,7 +56,6 @@ class StrategyEngine {
       }
     }
 
-    if (payoutPercent < minimumPayout) return null;
     if (pending == SignalSide.upper && oneMinuteK >= 95) {
       return StrategySignal(pair: pair, side: pending, detectedAt: tunisianLocalTime);
     }
@@ -76,8 +70,8 @@ class StrategyEngine {
   void resetAll() => _pending.clear();
 }
 
-/// Implementations must provide quotes and payout from a source validated
-/// against Pocket Option OTC. No third-party feed is assumed equivalent.
+/// Implementations must provide quotes from a source validated against
+/// Pocket Option OTC. No third-party feed is assumed equivalent.
 abstract interface class OtcMarketDataSource {
   Future<List<String>> availablePairs();
   Stream<OtcMarketUpdate> watchPair(String pair);
@@ -87,7 +81,6 @@ class OtcMarketUpdate {
   final String pair;
   final double oneHourK;
   final double oneMinuteK;
-  final double payoutPercent;
   final DateTime tunisianLocalTime;
-  const OtcMarketUpdate({required this.pair, required this.oneHourK, required this.oneMinuteK, required this.payoutPercent, required this.tunisianLocalTime});
+  const OtcMarketUpdate({required this.pair, required this.oneHourK, required this.oneMinuteK, required this.tunisianLocalTime});
 }
