@@ -38,9 +38,9 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
     await _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
       ?.requestNotificationsPermission();
   }
-  Future<void> _showPairNotification(BridgeInstrument item) async {
+  Future<bool> _showPairNotification(BridgeInstrument item) async {
     final pair=item.notificationPair;
-    if(pair==null||pair.isEmpty||!item.signal)return;
+    if(pair==null||pair.isEmpty||!item.signal)return false;
     const details=NotificationDetails(
       android:AndroidNotificationDetails('billionaire_pair_alerts','BILLIONAIRE Pair Alerts',
         channelDescription:'Notifications display only the currency pair name.',
@@ -49,6 +49,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
     );
     final id=DateTime.now().millisecondsSinceEpoch.remainder(2147483647);
     await _notifications.show(id,pair,'',details);
+    return true;
   }
   Future<void> _test() async {
     if(_url.text.trim().isEmpty||_token.text.trim().isEmpty){setState(()=>_status='Enter the bridge address and access token.');return;}
@@ -64,7 +65,16 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
     if(mounted)setState(()=>_busy=true);
     try{
       final data=await _client.fetchMarket(_url.text,_token.text);
-      for(final item in data){ if(item.signal){ try{ await _showPairNotification(item); }catch(_){} } }
+      for(final item in data){
+        if(item.signal){
+          try{
+            final shown=await _showPairNotification(item);
+            if(shown && item.notificationEventId!=null){
+              await _client.acknowledgeNotification(_url.text,_token.text,item.notificationEventId!);
+            }
+          }catch(_){}
+        }
+      }
       await _storage.write(key:'po_bridge_url',value:_url.text.trim());
       await _storage.write(key:'po_bridge_token',value:_token.text.trim());
       if(!mounted)return;
