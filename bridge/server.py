@@ -266,6 +266,8 @@ app = FastAPI(title="BILLIONAIRE Read-only OTC Bridge", lifespan=lifespan)
 def health(authorization: str | None = Header(default=None)):
     authorize(authorization)
     return {
+        "configured": bool(SSID),
+        "status": "waiting_for_private_ssid" if not SSID else "connecting_or_scanning",
         "connected": bool(client and client.check_connect()),
         "time_synced": bool(client and client.is_time_synced()),
         "scanner_running": latest_snapshot is not None,
