@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../data/pocket_bridge_client.dart';
 
 class DataSourceScreen extends StatefulWidget {
@@ -12,6 +13,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
   final _url=TextEditingController();
   final _token=TextEditingController();
   final _client=PocketBridgeClient();
+  final _notifications=FlutterLocalNotificationsPlugin();
   Timer? _poller;
   bool _busy=false;
   String _status='Bridge not connected';
@@ -25,9 +27,33 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
     if(url!=null)_url.text=url;
     if(token!=null)_token.text=token;
   }
+  Future<void> _setupNotifications() async {
+    const settings=InitializationSettings(
+      android:AndroidInitializationSettings('@mipmap/ic_launcher'),
+      iOS:DarwinInitializationSettings(requestAlertPermission:false,requestBadgePermission:false,requestSoundPermission:false),
+    );
+    await _notifications.initialize(settings);
+    await _notifications.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+      ?.requestPermissions(alert:true,badge:false,sound:true);
+    await _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.requestNotificationsPermission();
+  }
+  Future<void> _showPairNotification(BridgeInstrument item) async {
+    final pair=item.notificationPair;
+    if(pair==null||pair.isEmpty||!item.signal)return;
+    const details=NotificationDetails(
+      android:AndroidNotificationDetails('billionaire_pair_alerts','BILLIONAIRE Pair Alerts',
+        channelDescription:'Notifications display only the currency pair name.',
+        importance:Importance.max,priority:Priority.high),
+      iOS:DarwinNotificationDetails(presentAlert:true,presentBadge:false,presentSound:true),
+    );
+    final id=DateTime.now().millisecondsSinceEpoch.remainder(2147483647);
+    await _notifications.show(id,pair,'',details);
+  }
   Future<void> _test() async {
     if(_url.text.trim().isEmpty||_token.text.trim().isEmpty){setState(()=>_status='Enter the bridge address and access token.');return;}
     _poller?.cancel();
+    try { await _setupNotifications(); } catch (_) {}
     await _refresh();
     if(_instruments.isNotEmpty){
       _poller=Timer.periodic(const Duration(seconds:2),(_)=>_refresh());
@@ -38,6 +64,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
     if(mounted)setState(()=>_busy=true);
     try{
       final data=await _client.fetchMarket(_url.text,_token.text);
+      for(final item in data){ if(item.signal){ try{ await _showPairNotification(item); }catch(_){} } }
       await _storage.write(key:'po_bridge_url',value:_url.text.trim());
       await _storage.write(key:'po_bridge_token',value:_token.text.trim());
       if(!mounted)return;
@@ -88,7 +115,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
       const SizedBox(height:18),
       const Text('SETUP REQUIREMENT',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold)),
       const SizedBox(height:8),
-      const Text('A Python bridge must be running continuously on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. The bridge supports up to five OTC symbols. The app polls the bridge every two seconds while this screen is open and displays strategy confirmations for validation. It does not yet send notifications or monitor in the background.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
+      const Text('A Python bridge must be running continuously on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. The bridge supports up to five OTC symbols. The app polls the bridge every two seconds while this screen is open and sends pair-name-only local notifications while this screen is actively polling. iOS may suspend polling when the app is backgrounded; remote push and dependable background monitoring are not configured yet.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
       const SizedBox(height:10),
       const Text('Unofficial Pocket Option protocol. Verify each displayed price and payout against your Pocket Option app. Missing or stale data must not be treated as a signal.',style:TextStyle(color:Colors.orangeAccent,height:1.5)),
     ])
