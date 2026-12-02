@@ -14,6 +14,17 @@ def stochastic_k(candles: list[dict], period: int = 10) -> float | None:
         return 50.0
     return max(0.0, min(100.0, (close - lowest) / (highest - lowest) * 100.0))
 
+def stochastic_d(candles: list[dict], period: int = 10, signal_period: int = 5) -> float | None:
+    if len(candles) < period + signal_period - 1:
+        return None
+    values = [
+        stochastic_k(candles[:end], period)
+        for end in range(len(candles) - signal_period + 1, len(candles) + 1)
+    ]
+    if any(value is None for value in values):
+        return None
+    return sum(values) / signal_period
+
 @dataclass
 class PairStrategy:
     pending: str | None = None
