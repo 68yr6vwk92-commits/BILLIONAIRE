@@ -20,7 +20,7 @@ A read-only Pocket Option OTC signal companion built with Flutter for Android an
 - No Pocket Option login, credentials, or automatic trade execution.
 
 ## Data integrity
-Pocket Option OTC prices and payout values are platform-specific. Other market feeds must not be assumed equivalent. Live alerts must remain disabled until a suitable source is validated against Pocket Option.
+Pocket Option OTC prices are platform-specific. Other market feeds must not be assumed equivalent. Live alerts must remain disabled until a suitable source is validated against Pocket Option.
 
 ## Android build
 GitHub Actions runs the Build Android APK workflow on pushes to main, or manually from the Actions tab. Download the APK from the completed workflow run's Artifacts section.
@@ -30,7 +30,7 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 
 ## Read-only OTC data connector
 - `lib/data/otcharts_client.dart` implements the documented OTCharts HTTPS endpoints for the Pocket Option OTC catalogue and historical candles.
-- The API key is entered by the user and stored with device secure storage; never commit a key or share a Pocket Option password/session token.
+- The API key is entered by the user and stored with device secure storage; never commit a key or share a Pocket Option password/session token. The current free tier does not provide live streaming, so it is not used for intrabar signals.
 - The connector is not an official Pocket Option API. It is a third-party data service and must be compared against the platform before any signals are enabled.
 
 ## Unofficial Pocket Option read-only bridge (prototype)
@@ -42,7 +42,7 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 - Flutter displays %K/%D readings and strategy state while the Data Source screen is open. It polls every two seconds and can issue pair-name-only local notifications while active. iOS can suspend this polling when the app is backgrounded; remote push is not implemented.
 - Server-side scanning only lasts while the hosting process is running. Render's free service can sleep when idle, so this is not reliable 24/7 monitoring and does not provide background phone notifications.
 - `render.yaml` is an optional free-tier prototype deployment. Free hosting can sleep and is not suitable for guaranteed always-on alerts.
-- This protocol is unofficial and can break. Validate each live price and payout against the Pocket Option app. Never put SSID or bridge tokens in source code, commits, chat, or app source.
+- This protocol is unofficial and can break. Validate each live price against the Pocket Option app. Never put SSID or bridge tokens in source code, commits, chat, or app source.
 - Unit tests: `python -m unittest discover -s bridge -p 'test_*.py'`.
 
 
