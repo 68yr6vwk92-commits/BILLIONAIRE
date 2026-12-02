@@ -27,3 +27,10 @@ GitHub Actions runs the Build Android APK workflow on pushes to main, or manuall
 
 ## iOS build
 A physical iPhone requires an appropriately signed and provisioned IPA. The Android workflow does not create an installable iOS IPA.
+
+## Read-only OTC data connector
+- `lib/data/otcharts_client.dart` implements the documented OTCharts HTTPS endpoints for the Pocket Option OTC catalogue and historical candles.
+- The API key is entered by the user and stored with device secure storage; never commit a key or share a Pocket Option password/session token.
+- The connector is not an official Pocket Option API. It is a third-party data service and must be compared against the platform before any signals are enabled.
+- OTCharts currently documents a free tier limited to one book, five instruments, 200 requests in the first month, no live streaming and no payout percentages. This is insufficient for the requested all-pairs live scanner. A successful catalogue test is not proof of live data or payout compatibility.
+- BILLIONAIRE must fail closed: missing/stale data, unavailable payout, closed pair, or an unverified feed must never produce a signal.
