@@ -1,0 +1,27 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate iOS project
+        run: flutter create . --platforms=ios --project-name billionaire
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build unsigned iOS archive and IPA
+        run: flutter build ipa --release --no-codesign
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: billionaire-ios-unsigned-ipa
+          path: build/ios/ipa/*.ipa
+          if-no-files-found: error
