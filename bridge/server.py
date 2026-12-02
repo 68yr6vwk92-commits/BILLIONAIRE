@@ -47,7 +47,9 @@ def collect_market_snapshot() -> dict[str, Any]:
         raise RuntimeError("Market WebSocket is disconnected or time is not synchronized.")
 
     assets = client.get_assets() or {}
-    server_now = float(client.get_server_timestamp())
+    server_now_utc = float(client.get_server_timestamp())
+    server_now_native = float(client.api.time_sync.get_server_native_time())
+    native_utc_offset = server_now_native - server_now_utc
     now = datetime.now(timezone.utc)
     result = []
 
@@ -82,9 +84,12 @@ def collect_market_snapshot() -> dict[str, Any]:
         d1m = stochastic_d(c1m, 10, 5)
         d1h = stochastic_d(c1h, 10, 5)
 
-        tick_time_value = float(latest[0]) if latest else None
+        tick_time_native = float(latest[0]) if latest else None
+        tick_time_utc = (tick_time_native - native_utc_offset) if tick_time_native is not None else None
         tick_price_value = float(latest[1]) if latest else None
-        tick_fresh = tick_time_value is not None and 0 <= (server_now - tick_time_value) <= 15
+        # updateStream timestamps are server-native (often UTC+2), while
+        # get_server_timestamp() is UTC. Compare in the same clock domain.
+        tick_fresh = tick_time_native is not None and 0 <= (server_now_native - tick_time_native) <= 15
         if tick_fresh:
             state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, now)
         else:
@@ -121,7 +126,7 @@ def collect_market_snapshot() -> dict[str, Any]:
             "symbol": symbol,
             "name": info.get("name"),
             "available": bool(info.get("is_available")),
-            "tick": ({"time": tick_time_value, "price": tick_price_value} if latest else None),
+            "tick": ({"time": tick_time_utc, "price": tick_price_value} if latest else None),
             "stochastic": {
                 "one_hour_k": k1h, "one_minute_k": k1m,
                 "one_hour_d": d1h, "one_minute_d": d1m,
@@ -188,7 +193,9 @@ async def lifespan(app: FastAPI):
         time.sleep(0.25)
 
     subscribed_count = 0
-    server_now = float(client.get_server_timestamp())
+    # Historical candle timestamps and forming-candle buckets use Pocket Option's
+    # server-native clock, not the UTC timestamp exposed by get_server_timestamp().
+    server_now = float(client.api.time_sync.get_server_native_time())
     for symbol in SYMBOLS:
         info = assets.get(symbol)
         if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
