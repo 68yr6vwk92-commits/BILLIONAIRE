@@ -30,6 +30,7 @@ class PairStrategy:
             self.pending = None
             return {"state": "outside_window", "signal": False}
         if k1h is None or k1m is None or payout is None:
+            self.confirmation_active = False
             return {"state": "waiting_for_verified_data", "signal": False}
         if self.pending == "upper" and k1h < 94:
             self.pending = None
@@ -46,6 +47,7 @@ class PairStrategy:
             self.confirmation_active = False
             return {"state": "watching", "signal": False}
         if payout < 85:
+            self.confirmation_active = False
             return {"state": "payout_below_85", "signal": False, "pending": self.pending}
         confirmed = (self.pending == "upper" and k1m >= 95) or (self.pending == "lower" and k1m <= 5)
         if confirmed and not self.confirmation_active:
