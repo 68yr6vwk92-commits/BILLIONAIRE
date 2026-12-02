@@ -68,10 +68,18 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
       await _storage.write(key:'po_bridge_url',value:_url.text.trim());
       await _storage.write(key:'po_bridge_token',value:_token.text.trim());
       if(!mounted)return;
-      setState(()=>{_busy=false,_instruments=data,_lastUpdated=DateTime.now(),_status:data.isEmpty?'Connected, but no OTC pairs are available.':'LIVE CONNECTION · polling every 2 seconds'});
+      setState(() {
+        _busy=false;
+        _instruments=data;
+        _lastUpdated=DateTime.now();
+        _status=data.isEmpty?'Connected, but no OTC pairs are available.':'LIVE CONNECTION · polling every 2 seconds';
+      });
     }catch(e){
       if(!mounted)return;
-      setState(()=>{_busy=false,_status='Connection failed: $e'});
+      setState(() {
+        _busy=false;
+        _status='Connection failed: $e';
+      });
       _poller?.cancel();
     }
   }
@@ -80,7 +88,11 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
     await _storage.delete(key:'po_bridge_url');
     await _storage.delete(key:'po_bridge_token');
     _url.clear();_token.clear();
-    if(mounted)setState(()=>{_instruments=[],_lastUpdated=null,_status='Bridge settings removed from this device.'});
+    if(mounted)setState(() {
+      _instruments=[];
+      _lastUpdated=null;
+      _status='Bridge settings removed from this device.';
+    });
   }
   @override void dispose(){_poller?.cancel();_url.dispose();_token.dispose();_client.close();super.dispose();}
   @override Widget build(BuildContext context)=>Scaffold(
