@@ -16,7 +16,8 @@ class BridgeInstrument {
   final bool historyReady;
   final bool tickFresh;
   final bool signal;
-  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.oneHourD,this.oneMinuteD,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.tickFresh=false,this.signal=false});
+  final String? notificationPair;
+  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.oneHourD,this.oneMinuteD,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.tickFresh=false,this.signal=false,this.notificationPair});
   factory BridgeInstrument.fromJson(Map<String,dynamic> j) {
     final tick=j['tick'] as Map<String,dynamic>?;
     final stoch=j['stochastic'] as Map<String,dynamic>? ?? const {};
@@ -32,6 +33,7 @@ class BridgeInstrument {
       oneMinuteD:(stoch['one_minute_d'] as num?)?.toDouble(),
       strategyState:strategy['state'] as String? ?? 'waiting_for_verified_data',
       historyReady:j['history_ready']==true,tickFresh:j['tick_fresh']==true,signal:strategy['signal']==true,
+      notificationPair:strategy['notification'] as String?,
     );
   }
 }
