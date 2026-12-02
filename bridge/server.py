@@ -193,9 +193,7 @@ async def lifespan(app: FastAPI):
         time.sleep(0.25)
 
     subscribed_count = 0
-    # Historical candle timestamps and forming-candle buckets use Pocket Option's
-    # server-native clock, not the UTC timestamp exposed by get_server_timestamp().
-    server_now = float(client.api.time_sync.get_server_native_time())
+    subscribed_symbols = []
     for symbol in SYMBOLS:
         info = assets.get(symbol)
         if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
@@ -203,7 +201,19 @@ async def lifespan(app: FastAPI):
         if not client.subscribe(symbol, period=60):
             raise RuntimeError(f"Could not subscribe to live OTC stream for {symbol}.")
         subscribed_count += 1
+        subscribed_symbols.append(symbol)
 
+    # Let the first stream tick arrive before requesting history. The first
+    # updateStream tick lets the upstream client detect its UTC/native clock
+    # offset; history requests must use the native clock, not UTC.
+    for symbol in subscribed_symbols:
+        tick_deadline = time.time() + 8
+        while time.time() < tick_deadline and not client.get_realtime_ticks(symbol, limit=1):
+            time.sleep(0.1)
+
+    for symbol in subscribed_symbols:
+        # Historical candle timestamps are in Pocket Option's native epoch.
+        server_now_native = float(client.api.time_sync.get_server_native_time())
         for period in (60, 3600):
             try:
                 candles = client.get_historical_candles(symbol, period, offset=9000) or []
@@ -217,7 +227,7 @@ async def lifespan(app: FastAPI):
                     if all(k in c for k in ("time", "open", "high", "low", "close"))
                 ]
                 rows.sort(key=lambda candle: candle["time"])
-                current_bucket = int(server_now // period) * period
+                current_bucket = int(server_now_native // period) * period
                 if rows and rows[-1]["time"] >= current_bucket:
                     forming[(symbol, period)] = rows.pop()
                 history[(symbol, period)] = rows[-80:]
