@@ -1,72 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import '../data/otcharts_client.dart';
+import '../data/pocket_bridge_client.dart';
 
 class DataSourceScreen extends StatefulWidget {
   const DataSourceScreen({super.key});
-  @override State<DataSourceScreen> createState() => _DataSourceScreenState();
+  @override State<DataSourceScreen> createState()=>_DataSourceScreenState();
 }
-
 class _DataSourceScreenState extends State<DataSourceScreen> {
-  static const _storage = FlutterSecureStorage();
-  final _keyController = TextEditingController();
-  final _client = OtcChartsClient();
-  bool _busy = false;
-  String _status = 'Not connected';
-  int? _pairCount;
-
-  @override
-  void initState() { super.initState(); _loadKey(); }
-  Future<void> _loadKey() async {
-    final key = await _storage.read(key: 'otcharts_api_key');
-    if (key != null && mounted) _keyController.text = key;
+  static const _storage=FlutterSecureStorage();
+  final _url=TextEditingController();
+  final _token=TextEditingController();
+  final _client=PocketBridgeClient();
+  bool _busy=false;
+  String _status='Bridge not connected';
+  List<BridgeInstrument> _instruments=[];
+  @override void initState(){super.initState();_load();}
+  Future<void> _load() async {
+    final url=await _storage.read(key:'po_bridge_url');
+    final token=await _storage.read(key:'po_bridge_token');
+    if(!mounted)return;
+    if(url!=null)_url.text=url;
+    if(token!=null)_token.text=token;
   }
-  Future<void> _saveAndCheck() async {
-    final key = _keyController.text.trim();
-    if (key.isEmpty) { setState(() => _status = 'Enter your OTCharts key.'); return; }
-    setState(() { _busy = true; _status = 'Checking read-only connection…'; _pairCount = null; });
-    try {
-      final pairs = await _client.fetchOtcSymbols(key);
-      await _storage.write(key: 'otcharts_api_key', value: key);
-      if (!mounted) return;
-      setState(() { _busy = false; _status = 'Connected to OTCharts catalogue. This does not yet enable live alerts.'; _pairCount = pairs.length; });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() { _busy = false; _status = 'Connection failed: $e'; });
-    }
+  Future<void> _test() async {
+    if(_url.text.trim().isEmpty||_token.text.trim().isEmpty){setState(()=>_status='Enter the bridge address and access token.');return;}
+    setState(()=>_busy=true);
+    try{
+      final data=await _client.fetchMarket(_url.text,_token.text);
+      await _storage.write(key:'po_bridge_url',value:_url.text.trim());
+      await _storage.write(key:'po_bridge_token',value:_token.text.trim());
+      if(!mounted)return;
+      setState(()=>{_busy=false,_instruments=data,_status:data.isEmpty?'Connected, but no available OTC pairs were returned.':'Connected to Pocket Option OTC market feed.'});
+    }catch(e){if(!mounted)return;setState(()=>{_busy=false,_status='Connection failed: $e'});}
   }
-  Future<void> _forgetKey() async {
-    await _storage.delete(key: 'otcharts_api_key');
-    _keyController.clear();
-    if (mounted) setState(() { _status = 'API key removed from this device.'; _pairCount = null; });
+  Future<void> _clear() async {
+    await _storage.delete(key:'po_bridge_url');
+    await _storage.delete(key:'po_bridge_token');
+    _url.clear();_token.clear();
+    if(mounted)setState(()=>{_instruments=[],_status='Bridge settings removed from this device.'});
   }
-  @override
-  void dispose() { _keyController.dispose(); _client.close(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('DATA SOURCE')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('READ-ONLY MARKET DATA', style: TextStyle(color: Color(0xFFFFD36A), fontWeight: FontWeight.bold, letterSpacing: 1.4)),
-      const SizedBox(height: 12),
-      const Text('BILLIONAIRE can connect to OTCharts using its own API key. This key is not a Pocket Option password or session token. It is stored in the device secure storage and is never included in the app source code.', style: TextStyle(height: 1.55, color: Color(0xFFB9B1C8))),
-      const SizedBox(height: 20),
-      TextField(controller: _keyController, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: 'OTCharts API key', hintText: 'otc_live_…', border: OutlineInputBorder())),
-      const SizedBox(height: 12),
-      FilledButton(onPressed: _busy ? null : _saveAndCheck, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('SAVE KEY & TEST CONNECTION')),
-      TextButton(onPressed: _busy ? null : _forgetKey, child: const Text('Remove saved key')),
-      const SizedBox(height: 14),
-      Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: const Color(0xFF171126), borderRadius: BorderRadius.circular(16)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('CONNECTION STATUS', style: TextStyle(color: Color(0xFFFFD36A), fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8), Text(_status, style: const TextStyle(height: 1.4)),
-        if (_pairCount != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Catalogue instruments returned: $_pairCount')),
+  @override void dispose(){_url.dispose();_token.dispose();_client.close();super.dispose();}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('POCKET OPTION DATA BRIDGE')),
+    body:ListView(padding:const EdgeInsets.all(20),children:[
+      const Text('READ-ONLY OTC CONNECTION',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold,letterSpacing:1.3)),
+      const SizedBox(height:10),
+      const Text('The SSID stays on your trusted computer/server as an environment secret. Never paste it into this app, chat, or GitHub. This screen connects to your private read-only bridge using a separate access token.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
+      const SizedBox(height:18),
+      TextField(controller:_url,keyboardType:TextInputType.url,autocorrect:false,decoration:const InputDecoration(labelText:'Bridge URL',hintText:'https://your-private-bridge.example',border:OutlineInputBorder())),
+      const SizedBox(height:12),
+      TextField(controller:_token,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Bridge access token',border:OutlineInputBorder())),
+      const SizedBox(height:12),
+      FilledButton(onPressed:_busy?null:_test,child:_busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('SAVE & TEST LIVE OTC FEED')),
+      TextButton(onPressed:_busy?null:_clear,child:const Text('Remove saved bridge settings')),
+      const SizedBox(height:14),
+      Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:const Color(0xFF171126),borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('CONNECTION STATUS',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),Text(_status,style:const TextStyle(height:1.4)),
+        for(final item in _instruments)...[
+          const Divider(height:18),
+          Text(item.name??item.symbol,style:const TextStyle(fontWeight:FontWeight.bold)),
+          Text('Payout: ${item.payout==null?'Unavailable':'${item.payout!.toStringAsFixed(0)}%'}  •  Tick: ${item.price?.toString()??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8))),
+        ]
       ])),
-      const SizedBox(height: 20),
-      const Text('IMPORTANT FREE-TIER LIMITS', style: TextStyle(color: Color(0xFFFFD36A), fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      const Text('The provider currently documents its free tier as one selected data book, up to five instruments and 200 requests in the first month, with no live streaming and no payout percentages. Therefore a successful connection alone cannot activate your requested real-time, all-pairs signal system. We will not generate signals from missing or estimated values.', style: TextStyle(color: Color(0xFFB9B1C8), height: 1.55)),
-      const SizedBox(height: 12),
-      const Text('Never enter your Pocket Option password, SSID, or verification code here.', style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.w600)),
-    ]),
+      const SizedBox(height:18),
+      const Text('SETUP REQUIREMENT',style:TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold)),
+      const SizedBox(height:8),
+      const Text('The Python bridge in the BILLIONAIRE GitHub repository must be running on a trusted computer/server with PO_SSID and BRIDGE_TOKEN set as private environment variables. It supports up to five OTC symbols. A free always-on server is not guaranteed; the host must remain online.',style:TextStyle(color:Color(0xFFB9B1C8),height:1.55)),
+      const SizedBox(height:10),
+      const Text('Unofficial Pocket Option protocol. Connection or payout data may stop working if the platform changes its service. Live strategy alerts remain disabled until candle history, intrabar calculations and feed matching are verified.',style:TextStyle(color:Colors.orangeAccent,height:1.5)),
+    ])
   );
 }
