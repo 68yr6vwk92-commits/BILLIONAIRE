@@ -71,13 +71,21 @@ async def lifespan(app: FastAPI):
         client.disconnect_websocket()
         client = None
         raise RuntimeError("WebSocket connected but server time did not synchronize.")
-    assets = client.get_assets() or {}
+    assets = {}
+    asset_deadline = time.time() + 20
+    while time.time() < asset_deadline:
+        assets = client.get_assets() or {}
+        if any(assets.get(symbol, {}).get("is_available") for symbol in SYMBOLS):
+            break
+        time.sleep(0.25)
+    subscribed_count = 0
     for symbol in SYMBOLS:
         info = assets.get(symbol)
         if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
             continue
         if not client.subscribe(symbol, period=60):
             raise RuntimeError(f"Could not subscribe to live OTC stream for {symbol}.")
+        subscribed_count += 1
         for period in (60, 3600):
             try:
                 candles = client.get_historical_candles(symbol, period, offset=9000) or []
@@ -88,6 +96,8 @@ async def lifespan(app: FastAPI):
                 ][-80:]
             except Exception:
                 history[(symbol, period)] = []
+    if subscribed_count == 0:
+        raise RuntimeError("No configured OTC pair is currently available from the broker.")
     yield
     if client:
         client.disconnect_websocket()
