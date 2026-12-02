@@ -102,7 +102,7 @@ def collect_market_snapshot() -> dict[str, Any]:
 
         # Keep each confirmed event available until the app acknowledges it.
         if state.get("signal") and not any(
-            event["symbol"] == symbol for event in pending_notifications.values()
+            event["symbol"] == symbol for event in list(pending_notifications.values())
         ):
             event_id = uuid.uuid4().hex
             pending_notifications[event_id] = {
@@ -114,7 +114,7 @@ def collect_market_snapshot() -> dict[str, Any]:
             if now.timestamp() - event["created_at"] > 300:
                 pending_notifications.pop(event_id, None)
         pending_event = next(
-            ((event_id, event) for event_id, event in pending_notifications.items()
+            ((event_id, event) for event_id, event in list(pending_notifications.items())
              if event["symbol"] == symbol),
             None,
         )
