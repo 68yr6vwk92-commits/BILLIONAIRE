@@ -1,3 +1,8 @@
+/// Tunisia uses UTC+1. Convert from UTC instead of trusting the phone's
+/// configurable timezone, which may be restricted or incorrect.
+DateTime tunisianTimeNow() => DateTime.now().toUtc().add(const Duration(hours: 1));
+DateTime tunisianTimeFromUtc(DateTime utc) => utc.toUtc().add(const Duration(hours: 1));
+
 enum SignalSide { upper, lower }
 
 class StrategySignal {
