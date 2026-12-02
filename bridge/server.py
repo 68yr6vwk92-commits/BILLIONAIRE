@@ -130,7 +130,8 @@ async def scanner_loop() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            # Do not expose broker errors or credentials in public diagnostics.
+            # Fail closed: never keep serving a snapshot after a scanner error.
+            latest_snapshot = None
             scanner_error = type(exc).__name__
         await asyncio.sleep(1)
 
