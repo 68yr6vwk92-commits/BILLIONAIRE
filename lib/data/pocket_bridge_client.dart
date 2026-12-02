@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 class BridgeInstrument {
   final String symbol;
   final String? name;
-  final double? payout;
   final bool available;
   final double? price;
   final DateTime? tickTime;
@@ -18,14 +17,14 @@ class BridgeInstrument {
   final bool signal;
   final String? notificationPair;
   final String? notificationEventId;
-  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.oneHourD,this.oneMinuteD,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.tickFresh=false,this.signal=false,this.notificationPair,this.notificationEventId});
+  const BridgeInstrument({required this.symbol,this.name,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.oneHourD,this.oneMinuteD,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.tickFresh=false,this.signal=false,this.notificationPair,this.notificationEventId});
   factory BridgeInstrument.fromJson(Map<String,dynamic> j) {
     final tick=j['tick'] as Map<String,dynamic>?;
     final stoch=j['stochastic'] as Map<String,dynamic>? ?? const {};
     final strategy=j['strategy'] as Map<String,dynamic>? ?? const {};
     return BridgeInstrument(
       symbol:j['symbol'] as String,name:j['name'] as String?,
-      payout:(j['payout'] as num?)?.toDouble(),available:j['available']==true,
+      available:j['available']==true,
       price:(tick?['price'] as num?)?.toDouble(),
       tickTime:(tick?['time'] as num?)==null?null:DateTime.fromMillisecondsSinceEpoch(((tick!['time'] as num).toDouble()*1000).round(),isUtc:true),
       oneHourK:(stoch['one_hour_k'] as num?)?.toDouble(),
