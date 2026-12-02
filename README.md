@@ -17,7 +17,7 @@ A read-only Pocket Option OTC signal companion built with Flutter for Android an
 - Lower setup: 1H reaches 5 or below, then monitor the same pair on 1M for 5. Cancel if 1H rises above 6 before confirmation.
 - Monitoring schedule: daily, Tunisia local time, 05:00–22:00.
 - Notification text must contain only the pair name.
-- No Pocket Option login, credentials, or automatic trade execution.
+- The bridge reads Pocket Option quotes with a private server-side SSID secret; the app never stores the SSID and never places trades.
 
 ## Data integrity
 Pocket Option OTC prices are platform-specific. Other market feeds must not be assumed equivalent. Live alerts must remain disabled until a suitable source is validated against Pocket Option.
