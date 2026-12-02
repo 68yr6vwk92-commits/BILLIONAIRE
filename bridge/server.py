@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pocketoptionapi import PocketOption
 from strategy import PairStrategy, stochastic_k, stochastic_d
+from candle_utils import add_tick, current_candles
 
 SSID = os.environ.get("PO_SSID", "").strip()
 BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "").strip()
@@ -35,47 +36,6 @@ def display_pair(symbol: str) -> str:
 def authorize(authorization: str | None) -> None:
     if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
-
-
-def add_tick(symbol: str, timestamp: float, price: float, period: int) -> None:
-    """Update the current candle, including when history already contains its bucket."""
-    key = (symbol, period)
-    bucket = int(timestamp // period) * period
-    rows = history.setdefault(key, [])
-    candle = forming.get(key)
-
-    if candle is None:
-        if rows and bucket < rows[-1]["time"]:
-            return
-        if rows and bucket == rows[-1]["time"]:
-            candle = rows.pop()
-            forming[key] = candle
-        else:
-            candle = None
-
-    if candle is None or bucket > candle["time"]:
-        if candle is not None:
-            rows.append(candle)
-            history[key] = rows[-80:]
-        forming[key] = {
-            "time": bucket, "open": price, "high": price,
-            "low": price, "close": price,
-        }
-        return
-
-    if bucket < candle["time"]:
-        return
-    candle["high"] = max(candle["high"], price)
-    candle["low"] = min(candle["low"], price)
-    candle["close"] = price
-
-
-def current_candles(symbol: str, period: int) -> list[dict]:
-    rows = list(history.get((symbol, period), []))
-    live = forming.get((symbol, period))
-    if live is not None:
-        rows.append(live)
-    return rows
 
 
 def collect_market_snapshot() -> dict[str, Any]:
@@ -110,11 +70,11 @@ def collect_market_snapshot() -> dict[str, Any]:
                 seen_tick_set[symbol].discard(order[0])
             order.append(tick_key)
             seen_tick_set[symbol].add(tick_key)
-            add_tick(symbol, ts, price, 60)
-            add_tick(symbol, ts, price, 3600)
+            add_tick(history, forming, symbol, ts, price, 60)
+            add_tick(history, forming, symbol, ts, price, 3600)
 
-        c1m = current_candles(symbol, 60)
-        c1h = current_candles(symbol, 3600)
+        c1m = current_candles(history, forming, symbol, 60)
+        c1h = current_candles(history, forming, symbol, 3600)
         k1m = stochastic_k(c1m, 10)
         k1h = stochastic_k(c1h, 10)
         d1m = stochastic_d(c1m, 10, 5)
