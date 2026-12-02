@@ -33,9 +33,12 @@ def authorize(authorization: str | None) -> None:
 def add_tick(symbol: str, timestamp: float, price: float, period: int) -> None:
     key = (symbol, period)
     bucket = int(timestamp // period) * period
+    existing_rows = history.get(key, [])
+    if existing_rows and bucket <= existing_rows[-1]["time"]:
+        return
     candle = forming.get(key)
     if candle is None or candle["time"] != bucket:
-        if candle is not None:
+        if candle is not None and (not existing_rows or candle["time"] > existing_rows[-1]["time"]):
             history.setdefault(key, []).append(candle)
             history[key] = history[key][-80:]
         forming[key] = {"time": bucket, "open": price, "high": price, "low": price, "close": price}
