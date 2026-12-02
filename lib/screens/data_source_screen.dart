@@ -80,7 +80,7 @@ class _DataSourceScreenState extends State<DataSourceScreen> {
           Text('Payout: ${item.payout==null?'Unavailable':'${item.payout!.toStringAsFixed(0)}%'}  •  Price: ${item.price?.toString()??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8))),
           Text('Market: ${item.available?'Available':'Unavailable'}  •  Tick time: ${item.tickTime?.toLocal().toString()??'No tick received'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:11)),
           Text('Stochastic 1H: ${item.oneHourK?.toStringAsFixed(2)??'Waiting'}  |  1M: ${item.oneMinuteK?.toStringAsFixed(2)??'Waiting'}',style:const TextStyle(color:Color(0xFFB9B1C8),fontSize:12)),
-          Text('Strategy: ${item.strategyState.replaceAll('_',' ').toUpperCase()}  •  History: ${item.historyReady?'Ready':'Collecting'}',style:TextStyle(color:item.signal?Colors.greenAccent:const Color(0xFFB9B1C8),fontSize:11,fontWeight:FontWeight.w600)),
+          Text('Strategy: ${item.strategyState.replaceAll('_',' ').toUpperCase()}  •  History: ${item.historyReady?'Ready':'Collecting'}  •  Tick: ${item.tickFresh?'Fresh':'Stale'}',style:TextStyle(color:item.signal?Colors.greenAccent:const Color(0xFFB9B1C8),fontSize:11,fontWeight:FontWeight.w600)),
           if(item.signal) const Text('CONFIRMED CONDITION — NOTIFICATION DELIVERY NOT ENABLED',style:TextStyle(color:Colors.greenAccent,fontSize:10)),
         ]
       ])),
