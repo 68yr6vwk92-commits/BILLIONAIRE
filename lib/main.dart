@@ -15,8 +15,7 @@ class Home extends StatelessWidget {
  const Text('SYSTEM STATUS  •  TEST MODE',style:TextStyle(color:gold,fontSize:10,letterSpacing:1.2)),const SizedBox(height:20),const Text('The hunt begins.',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('Your dashboard is ready. Live OTC data is not connected yet.',style:TextStyle(color:muted,height:1.5)),const SizedBox(height:18),Wrap(spacing:10,runSpacing:8,children:[OutlinedButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const Diagnostics())),child:const Text('OPEN DIAGNOSTICS')),OutlinedButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const DataSourceScreen())),child:const Text('DATA SOURCE'))])
  ])),
  const SizedBox(height:25),const Heading('STRATEGY PROFILE'),const SizedBox(height:12),
- const Info(Icons.multiline_chart,'Stochastic Oscillator','10 / 1 / 5'),const Info(Icons.schedule,'Timeframes','1H + 1M · Intrabar'),const Info(Icons.tune,'Trigger levels','95 / 5'),const Info(Icons.payments,'Minimum payout','85%'),
- const SizedBox(height:20),const Heading('MONITORING WINDOW'),const SizedBox(height:12),const Info(Icons.access_time,'Daily · Tunisia time','05:00 – 22:00'),
+ const Info(Icons.multiline_chart,'Stochastic Oscillator','10 / 1 / 5'),const Info(Icons.schedule,'Timeframes','1H + 1M · Intrabar'),const Info(Icons.tune,'Trigger levels','95 / 5'), const SizedBox(height:20),const Heading('MONITORING WINDOW'),const SizedBox(height:12),const Info(Icons.access_time,'Daily · Tunisia time','05:00 – 22:00'),
  const SizedBox(height:24),const Center(child:Text('READ-ONLY ALERTS · NO AUTOMATED TRADING',style:TextStyle(color:muted,fontSize:9,letterSpacing:1)))
  ])));
 }
