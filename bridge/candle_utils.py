@@ -40,3 +40,18 @@ def current_candles(history: dict, forming: dict, symbol: str,
     if live is not None:
         rows.append(live)
     return rows
+
+
+def tick_is_fresh(server_native_now: float, tick_native_time: float | None,
+                  max_age_seconds: float = 15.0) -> bool:
+    """Compare Pocket Option native-clock tick timestamps in the same clock domain."""
+    return (tick_native_time is not None and
+            0 <= server_native_now - tick_native_time <= max_age_seconds)
+
+
+def native_to_utc_timestamp(native_timestamp: float | None,
+                            native_utc_offset: float) -> float | None:
+    """Convert a broker-native tick epoch to UTC for display/API consumers."""
+    if native_timestamp is None:
+        return None
+    return native_timestamp - native_utc_offset
