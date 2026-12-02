@@ -17,7 +17,8 @@ class BridgeInstrument {
   final bool tickFresh;
   final bool signal;
   final String? notificationPair;
-  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.oneHourD,this.oneMinuteD,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.tickFresh=false,this.signal=false,this.notificationPair});
+  final String? notificationEventId;
+  const BridgeInstrument({required this.symbol,this.name,this.payout,required this.available,this.price,this.tickTime,this.oneHourK,this.oneMinuteK,this.oneHourD,this.oneMinuteD,this.strategyState='waiting_for_verified_data',this.historyReady=false,this.tickFresh=false,this.signal=false,this.notificationPair,this.notificationEventId});
   factory BridgeInstrument.fromJson(Map<String,dynamic> j) {
     final tick=j['tick'] as Map<String,dynamic>?;
     final stoch=j['stochastic'] as Map<String,dynamic>? ?? const {};
@@ -34,6 +35,7 @@ class BridgeInstrument {
       strategyState:strategy['state'] as String? ?? 'waiting_for_verified_data',
       historyReady:j['history_ready']==true,tickFresh:j['tick_fresh']==true,signal:strategy['signal']==true,
       notificationPair:strategy['notification'] as String?,
+      notificationEventId:strategy['notification_event_id'] as String?,
     );
   }
 }
@@ -50,6 +52,17 @@ class PocketBridgeClient {
     final json=jsonDecode(response.body) as Map<String,dynamic>;
     if(json['read_only']!=true || json['source']!='Pocket Option OTC WebSocket') throw const FormatException('Unrecognized market source.');
     return (json['instruments'] as List<dynamic>? ?? const []).map((e)=>BridgeInstrument.fromJson(e as Map<String,dynamic>)).toList();
+  }
+  Future<void> acknowledgeNotification(String baseUrl,String token,String eventId) async {
+    var base=baseUrl.trim();
+    while(base.endsWith('/')) { base=base.substring(0,base.length-1); }
+    final response=await _http.post(
+      Uri.parse('$base/v1/notifications/$eventId/ack'),
+      headers:{'Authorization':'Bearer ${token.trim()}','Accept':'application/json'},
+    ).timeout(const Duration(seconds:10));
+    if(response.statusCode!=200 && response.statusCode!=204) {
+      throw Exception('Notification acknowledgement failed: HTTP ${response.statusCode}');
+    }
   }
   void close()=>_http.close();
 }

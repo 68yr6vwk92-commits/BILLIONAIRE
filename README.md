@@ -42,7 +42,10 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 - The bridge subscribes to a maximum of five OTC symbols, loads historical 1-minute and 1-hour candles, incorporates buffered live ticks, and calculates intrabar %K.
 - `bridge/strategy.py` calculates raw %K (10, smoothing 1) and %D (5-period signal line), and applies the requested 1H %K setup / 1M %K confirmation, cancellation thresholds, 85% payout minimum, and Tunisia 05:00–22:00 window. Missing history, missing payout, or stale ticks suppress confirmation.
 - The bridge exposes read-only `/health` and `/v1/market` endpoints only. There are no trade execution routes.
-- Flutter displays %K/%D readings and strategy state while the Data Source screen is open. It polls every two seconds and can issue pair-name-only local notifications while active. iOS can suspend this polling when the app is backgrounded; remote push and dependable background monitoring are not implemented yet.
+- The bridge runs a one-second server-side scanner task while its process is awake, so strategy evaluation no longer depends on the phone requesting `/v1/market`. Scanner errors clear the cached snapshot so stale data is not served as current.
+- The candle aggregator updates a forming candle even when the broker's historical response already includes that candle; unit tests cover same-bucket updates, bucket rollover, and stale ticks.
+- Flutter displays %K/%D readings and strategy state while the Data Source screen is open. It polls every two seconds and can issue pair-name-only local notifications while active. iOS can suspend this polling when the app is backgrounded; remote push is not implemented.
+- Server-side scanning only lasts while the hosting process is running. Render's free service can sleep when idle, so this is not reliable 24/7 monitoring and does not provide background phone notifications.
 - `render.yaml` is an optional free-tier prototype deployment. Free hosting can sleep and is not suitable for guaranteed always-on alerts.
 - This protocol is unofficial and can break. Validate each live price and payout against the Pocket Option app. Never put SSID or bridge tokens in source code, commits, chat, or app source.
 - Unit tests: `python -m unittest discover -s bridge -p 'test_*.py'`.

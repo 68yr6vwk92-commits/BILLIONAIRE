@@ -1,6 +1,8 @@
-"""Read-only Pocket Option OTC bridge. No trade endpoints are exposed."""
+"""Read-only Pocket Option OTC bridge with an independent server-side scanner."""
+import asyncio
 import os
 import time
+import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -9,6 +11,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pocketoptionapi import PocketOption
 from strategy import PairStrategy, stochastic_k, stochastic_d
+from candle_utils import add_tick, current_candles
 
 SSID = os.environ.get("PO_SSID", "").strip()
 BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "").strip()
@@ -19,6 +22,11 @@ forming: dict[tuple[str, int], dict] = {}
 strategies: dict[str, PairStrategy] = defaultdict(PairStrategy)
 seen_tick_order: dict[str, deque] = defaultdict(lambda: deque(maxlen=2000))
 seen_tick_set: dict[str, set[tuple[float, float]]] = defaultdict(set)
+latest_snapshot: dict[str, Any] | None = None
+last_scan_utc: str | None = None
+scanner_error: str | None = None
+pending_notifications: dict[str, dict[str, Any]] = {}
+
 
 def display_pair(symbol: str) -> str:
     raw = symbol.removesuffix("_otc").replace("/", "").upper()
@@ -26,108 +34,35 @@ def display_pair(symbol: str) -> str:
         return f"{raw[:3]}/{raw[3:]} OTC"
     return symbol.replace("_", " ").upper()
 
+
 def authorize(authorization: str | None) -> None:
     if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
 
-def add_tick(symbol: str, timestamp: float, price: float, period: int) -> None:
-    key = (symbol, period)
-    bucket = int(timestamp // period) * period
-    existing_rows = history.get(key, [])
-    if existing_rows and bucket <= existing_rows[-1]["time"]:
-        return
-    candle = forming.get(key)
-    if candle is None or candle["time"] != bucket:
-        if candle is not None and (not existing_rows or candle["time"] > existing_rows[-1]["time"]):
-            history.setdefault(key, []).append(candle)
-            history[key] = history[key][-80:]
-        forming[key] = {"time": bucket, "open": price, "high": price, "low": price, "close": price}
-    else:
-        candle["high"] = max(candle["high"], price)
-        candle["low"] = min(candle["low"], price)
-        candle["close"] = price
 
-def current_candles(symbol: str, period: int) -> list[dict]:
-    rows = list(history.get((symbol, period), []))
-    live = forming.get((symbol, period))
-    if live is not None:
-        rows.append(live)
-    return rows
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    global client
-    if not SSID or not BRIDGE_TOKEN:
-        raise RuntimeError("Set PO_SSID and BRIDGE_TOKEN as private environment secrets.")
-    client = PocketOption(SSID)
-    ok, error = client.connect()
-    if not ok:
-        client = None
-        raise RuntimeError(f"Pocket Option connection failed: {error}")
-    deadline = time.time() + 30
-    while time.time() < deadline and not (client.check_connect() and client.is_time_synced()):
-        time.sleep(0.25)
-    if not (client.check_connect() and client.is_time_synced()):
-        client.disconnect_websocket()
-        client = None
-        raise RuntimeError("WebSocket connected but server time did not synchronize.")
-    assets = {}
-    asset_deadline = time.time() + 20
-    while time.time() < asset_deadline:
-        assets = client.get_assets() or {}
-        if any(assets.get(symbol, {}).get("is_available") for symbol in SYMBOLS):
-            break
-        time.sleep(0.25)
-    subscribed_count = 0
-    for symbol in SYMBOLS:
-        info = assets.get(symbol)
-        if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
-            continue
-        if not client.subscribe(symbol, period=60):
-            raise RuntimeError(f"Could not subscribe to live OTC stream for {symbol}.")
-        subscribed_count += 1
-        for period in (60, 3600):
-            try:
-                candles = client.get_historical_candles(symbol, period, offset=9000) or []
-                history[(symbol, period)] = [
-                    {"time": int(c["time"]), "open": float(c["open"]), "high": float(c["high"]),
-                     "low": float(c["low"]), "close": float(c["close"])}
-                    for c in candles if all(k in c for k in ("time", "open", "high", "low", "close"))
-                ][-80:]
-            except Exception:
-                history[(symbol, period)] = []
-    if subscribed_count == 0:
-        raise RuntimeError("No configured OTC pair is currently available from the broker.")
-    yield
-    if client:
-        client.disconnect_websocket()
-        client = None
-
-app = FastAPI(title="BILLIONAIRE Read-only OTC Bridge", lifespan=lifespan)
-
-@app.get("/health")
-def health(authorization: str | None = Header(default=None)):
-    authorize(authorization)
-    return {"connected": bool(client and client.check_connect()),
-            "time_synced": bool(client and client.is_time_synced())}
-
-@app.get("/v1/market")
-def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    authorize(authorization)
+def collect_market_snapshot() -> dict[str, Any]:
+    """One serialized scanner pass. Called by the background worker, not the app."""
+    global latest_snapshot, last_scan_utc, scanner_error
     if not client or not client.check_connect() or not client.is_time_synced():
-        raise HTTPException(status_code=503, detail="Market feed unavailable")
+        raise RuntimeError("Market WebSocket is disconnected or time is not synchronized.")
+
     assets = client.get_assets() or {}
-    result = []
+    server_now = float(client.get_server_timestamp())
     now = datetime.now(timezone.utc)
+    result = []
+
     for symbol in SYMBOLS:
         if not symbol.lower().endswith("_otc"):
             continue
         info = assets.get(symbol)
         if not info or not info.get("is_available"):
             continue
+
         ticks = client.get_realtime_ticks(symbol, limit=500) or []
+        ticks = sorted(ticks, key=lambda item: float(item[0]))
         latest = ticks[-1] if ticks else None
-        for tick_time, tick_price in sorted(ticks, key=lambda item: float(item[0])):
+
+        for tick_time, tick_price in ticks:
             ts, price = float(tick_time), float(tick_price)
             tick_key = (ts, price)
             if tick_key in seen_tick_set[symbol]:
@@ -137,35 +72,218 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
                 seen_tick_set[symbol].discard(order[0])
             order.append(tick_key)
             seen_tick_set[symbol].add(tick_key)
-            add_tick(symbol, ts, price, 60)
-            add_tick(symbol, ts, price, 3600)
-        if latest:
-            ts, price = float(latest[0]), float(latest[1])
-        c1m = current_candles(symbol, 60)
-        c1h = current_candles(symbol, 3600)
+            add_tick(history, forming, symbol, ts, price, 60)
+            add_tick(history, forming, symbol, ts, price, 3600)
+
+        c1m = current_candles(history, forming, symbol, 60)
+        c1h = current_candles(history, forming, symbol, 3600)
         k1m = stochastic_k(c1m, 10)
         k1h = stochastic_k(c1h, 10)
         d1m = stochastic_d(c1m, 10, 5)
         d1h = stochastic_d(c1h, 10, 5)
-        payout_raw = info.get("payout")
+
+        try:
+            payout_raw = client.get_payout(symbol)
+        except Exception:
+            payout_raw = info.get("payout")
+        if payout_raw is None:
+            payout_raw = info.get("payout")
         payout = float(payout_raw) if payout_raw is not None else None
-        server_now = float(client.get_server_timestamp())
-        tick_fresh = latest is not None and 0 <= (server_now - float(latest[0])) <= 15
+        if payout is not None and 0 < payout <= 1:
+            payout *= 100
+
+        tick_time_value = float(latest[0]) if latest else None
+        tick_price_value = float(latest[1]) if latest else None
+        tick_fresh = tick_time_value is not None and 0 <= (server_now - tick_time_value) <= 15
         if tick_fresh:
             state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, payout, now)
         else:
             state = {"state": "stale_or_missing_tick", "signal": False}
+
+        # Keep each confirmed event available until the app acknowledges it.
+        if state.get("signal") and not any(
+            event["symbol"] == symbol for event in list(pending_notifications.values())
+        ):
+            event_id = uuid.uuid4().hex
+            pending_notifications[event_id] = {
+                "symbol": symbol,
+                "pair": display_pair(symbol),
+                "created_at": now.timestamp(),
+            }
+        for event_id, event in list(pending_notifications.items()):
+            if now.timestamp() - event["created_at"] > 300:
+                pending_notifications.pop(event_id, None)
+        pending_event = next(
+            ((event_id, event) for event_id, event in list(pending_notifications.items())
+             if event["symbol"] == symbol),
+            None,
+        )
+        if pending_event is not None:
+            event_id, event = pending_event
+            state = {
+                **state,
+                "signal": True,
+                "notification": event["pair"],
+                "notification_event_id": event_id,
+            }
+
         result.append({
-            "symbol": symbol, "name": info.get("name"), "payout": payout,
+            "symbol": symbol,
+            "name": info.get("name"),
+            "payout": payout,
             "available": bool(info.get("is_available")),
-            "tick": ({"time": ts, "price": price} if latest else None),
-            "stochastic": {"one_hour_k": k1h, "one_minute_k": k1m,
-                           "one_hour_d": d1h, "one_minute_d": d1m},
+            "tick": ({"time": tick_time_value, "price": tick_price_value} if latest else None),
+            "stochastic": {
+                "one_hour_k": k1h, "one_minute_k": k1m,
+                "one_hour_d": d1h, "one_minute_d": d1m,
+            },
             "strategy": state,
             "history_ready": len(c1h) >= 14 and len(c1m) >= 14,
             "tick_fresh": tick_fresh,
         })
-    return {"source": "Pocket Option OTC WebSocket", "read_only": True,
-            "observed_at_utc": now.isoformat(), "instruments": result}
+
+    snapshot = {
+        "source": "Pocket Option OTC WebSocket",
+        "read_only": True,
+        "observed_at_utc": now.isoformat(),
+        "scanner": "running",
+        "instruments": result,
+    }
+    latest_snapshot = snapshot
+    last_scan_utc = now.isoformat()
+    scanner_error = None
+    return snapshot
+
+
+async def scanner_loop() -> None:
+    """Keep processing ticks even when no phone is currently requesting /v1/market."""
+    global latest_snapshot, scanner_error
+    while True:
+        try:
+            await asyncio.to_thread(collect_market_snapshot)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # Fail closed: never keep serving a snapshot after a scanner error.
+            latest_snapshot = None
+            scanner_error = type(exc).__name__
+        await asyncio.sleep(1)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global client, latest_snapshot
+    if not SSID or not BRIDGE_TOKEN:
+        raise RuntimeError("Set PO_SSID and BRIDGE_TOKEN as private environment secrets.")
+
+    client = PocketOption(SSID)
+    ok, error = client.connect()
+    if not ok:
+        client = None
+        raise RuntimeError(f"Pocket Option connection failed: {error}")
+
+    deadline = time.time() + 30
+    while time.time() < deadline and not (client.check_connect() and client.is_time_synced()):
+        time.sleep(0.25)
+    if not (client.check_connect() and client.is_time_synced()):
+        client.disconnect_websocket()
+        client = None
+        raise RuntimeError("WebSocket connected but server time did not synchronize.")
+
+    assets = {}
+    asset_deadline = time.time() + 20
+    while time.time() < asset_deadline:
+        assets = client.get_assets() or {}
+        if any(assets.get(symbol, {}).get("is_available") for symbol in SYMBOLS):
+            break
+        time.sleep(0.25)
+
+    subscribed_count = 0
+    server_now = float(client.get_server_timestamp())
+    for symbol in SYMBOLS:
+        info = assets.get(symbol)
+        if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
+            continue
+        if not client.subscribe(symbol, period=60):
+            raise RuntimeError(f"Could not subscribe to live OTC stream for {symbol}.")
+        subscribed_count += 1
+
+        for period in (60, 3600):
+            try:
+                candles = client.get_historical_candles(symbol, period, offset=9000) or []
+                rows = [
+                    {
+                        "time": int(c["time"]), "open": float(c["open"]),
+                        "high": float(c["high"]), "low": float(c["low"]),
+                        "close": float(c["close"]),
+                    }
+                    for c in candles
+                    if all(k in c for k in ("time", "open", "high", "low", "close"))
+                ]
+                rows.sort(key=lambda candle: candle["time"])
+                current_bucket = int(server_now // period) * period
+                if rows and rows[-1]["time"] >= current_bucket:
+                    forming[(symbol, period)] = rows.pop()
+                history[(symbol, period)] = rows[-80:]
+            except Exception:
+                history[(symbol, period)] = []
+
+    if subscribed_count == 0:
+        raise RuntimeError("No configured OTC pair is currently available from the broker.")
+
+    scanner_task = asyncio.create_task(scanner_loop())
+    try:
+        yield
+    finally:
+        scanner_task.cancel()
+        try:
+            await scanner_task
+        except asyncio.CancelledError:
+            pass
+        if client:
+            client.disconnect_websocket()
+            client = None
+        latest_snapshot = None
+
+
+app = FastAPI(title="BILLIONAIRE Read-only OTC Bridge", lifespan=lifespan)
+
+
+@app.get("/health")
+def health(authorization: str | None = Header(default=None)):
+    authorize(authorization)
+    return {
+        "connected": bool(client and client.check_connect()),
+        "time_synced": bool(client and client.is_time_synced()),
+        "scanner_running": latest_snapshot is not None,
+        "last_scan_utc": last_scan_utc,
+        "scanner_error": scanner_error,
+        "read_only": True,
+    }
+
+
+@app.get("/v1/market")
+def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    authorize(authorization)
+    if not client or not client.check_connect() or not client.is_time_synced():
+        raise HTTPException(status_code=503, detail="Market feed unavailable")
+    if latest_snapshot is None:
+        raise HTTPException(status_code=503, detail="Scanner is starting or waiting for market data")
+    return latest_snapshot
+
+
+@app.post("/v1/notifications/{event_id}/ack")
+def acknowledge_notification(event_id: str, authorization: str | None = Header(default=None)):
+    authorize(authorization)
+    acknowledged = pending_notifications.pop(event_id, None) is not None
+    if acknowledged and latest_snapshot is not None:
+        for instrument in latest_snapshot.get("instruments", []):
+            state = instrument.get("strategy", {})
+            if state.get("notification_event_id") == event_id:
+                state["signal"] = False
+                state.pop("notification", None)
+                state.pop("notification_event_id", None)
+    return {"acknowledged": acknowledged}
+
 
 # Deliberately no buy/order endpoints.
