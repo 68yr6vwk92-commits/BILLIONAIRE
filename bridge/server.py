@@ -152,7 +152,7 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
             "stochastic": {"one_hour_k": k1h, "one_minute_k": k1m,
                            "one_hour_d": d1h, "one_minute_d": d1m},
             "strategy": state,
-            "history_ready": len(c1h) >= 10 and len(c1m) >= 10,
+            "history_ready": len(c1h) >= 14 and len(c1m) >= 14,
             "tick_fresh": tick_fresh,
         })
     return {"source": "Pocket Option OTC WebSocket", "read_only": True,
