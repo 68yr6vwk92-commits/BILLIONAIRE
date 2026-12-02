@@ -2,6 +2,7 @@
 import asyncio
 import os
 import time
+import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ seen_tick_set: dict[str, set[tuple[float, float]]] = defaultdict(set)
 latest_snapshot: dict[str, Any] | None = None
 last_scan_utc: str | None = None
 scanner_error: str | None = None
+pending_notifications: dict[str, dict[str, Any]] = {}
 
 
 def display_pair(symbol: str) -> str:
@@ -80,7 +82,12 @@ def collect_market_snapshot() -> dict[str, Any]:
         d1m = stochastic_d(c1m, 10, 5)
         d1h = stochastic_d(c1h, 10, 5)
 
-        payout_raw = info.get("payout")
+        try:
+            payout_raw = client.get_payout(symbol)
+        except Exception:
+            payout_raw = info.get("payout")
+        if payout_raw is None:
+            payout_raw = info.get("payout")
         payout = float(payout_raw) if payout_raw is not None else None
         if payout is not None and 0 < payout <= 1:
             payout *= 100
@@ -92,6 +99,33 @@ def collect_market_snapshot() -> dict[str, Any]:
             state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, payout, now)
         else:
             state = {"state": "stale_or_missing_tick", "signal": False}
+
+        # Keep each confirmed event available until the app acknowledges it.
+        if state.get("signal") and not any(
+            event["symbol"] == symbol for event in pending_notifications.values()
+        ):
+            event_id = uuid.uuid4().hex
+            pending_notifications[event_id] = {
+                "symbol": symbol,
+                "pair": display_pair(symbol),
+                "created_at": now.timestamp(),
+            }
+        for event_id, event in list(pending_notifications.items()):
+            if now.timestamp() - event["created_at"] > 300:
+                pending_notifications.pop(event_id, None)
+        pending_event = next(
+            ((event_id, event) for event_id, event in pending_notifications.items()
+             if event["symbol"] == symbol),
+            None,
+        )
+        if pending_event is not None:
+            event_id, event = pending_event
+            state = {
+                **state,
+                "signal": True,
+                "notification": event["pair"],
+                "notification_event_id": event_id,
+            }
 
         result.append({
             "symbol": symbol,
@@ -236,6 +270,13 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     if latest_snapshot is None:
         raise HTTPException(status_code=503, detail="Scanner is starting or waiting for market data")
     return latest_snapshot
+
+
+@app.post("/v1/notifications/{event_id}/ack")
+def acknowledge_notification(event_id: str, authorization: str | None = Header(default=None)):
+    authorize(authorization)
+    acknowledged = pending_notifications.pop(event_id, None) is not None
+    return {"acknowledged": acknowledged}
 
 
 # Deliberately no buy/order endpoints.
