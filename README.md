@@ -34,3 +34,13 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 - The connector is not an official Pocket Option API. It is a third-party data service and must be compared against the platform before any signals are enabled.
 - OTCharts currently documents a free tier limited to one book, five instruments, 200 requests in the first month, no live streaming and no payout percentages. This is insufficient for the requested all-pairs live scanner. A successful catalogue test is not proof of live data or payout compatibility.
 - BILLIONAIRE must fail closed: missing/stale data, unavailable payout, closed pair, or an unverified feed must never produce a signal.
+
+## Unofficial Pocket Option read-only bridge (prototype)
+- `bridge/server.py` connects to the unofficial PocketOptionApi WebSocket client using `PO_SSID` as a private server environment secret.
+- The bridge subscribes to a maximum of five OTC symbols, loads historical 1-minute and 1-hour candles, incorporates buffered live ticks, and calculates intrabar %K.
+- `bridge/strategy.py` applies the requested 1H setup / 1M confirmation, cancellation thresholds, 85% payout minimum, and Tunisia 05:00–22:00 window. Missing history, missing payout, or stale ticks suppress confirmation.
+- The bridge exposes read-only `/health` and `/v1/market` endpoints only. There are no trade execution routes.
+- Flutter displays the readings and strategy state while the Data Source screen is open. It polls every two seconds. Local/push notification delivery and background monitoring are not implemented yet.
+- `render.yaml` is an optional free-tier prototype deployment. Free hosting can sleep and is not suitable for guaranteed always-on alerts.
+- This protocol is unofficial and can break. Validate each live price and payout against the Pocket Option app. Never put SSID or bridge tokens in source code, commits, chat, or app source.
+- Unit tests: `python -m unittest discover -s bridge -p 'test_*.py'`.
