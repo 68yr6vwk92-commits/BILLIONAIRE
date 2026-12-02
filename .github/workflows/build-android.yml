@@ -25,6 +25,25 @@ jobs:
           channel: stable
       - name: Generate platform folders
         run: flutter create . --platforms=android,ios --project-name billionaire
+      - name: Enable Android core library desugaring
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          text = path.read_text()
+          compile_marker = "    compileOptions {"
+          if "isCoreLibraryDesugaringEnabled = true" not in text:
+              if compile_marker not in text:
+                  raise SystemExit("Android compileOptions block not found")
+              text = text.replace(compile_marker, compile_marker + "\n        isCoreLibraryDesugaringEnabled = true", 1)
+          dependency_marker = "dependencies {"
+          dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dependency not in text:
+              if dependency_marker not in text:
+                  raise SystemExit("Android dependencies block not found")
+              text = text.replace(dependency_marker, dependency_marker + "\n" + dependency, 1)
+          path.write_text(text)
+          PY
       - name: Install dependencies
         run: flutter pub get
       - name: Run tests
