@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
 from pocketoptionapi import PocketOption
-from strategy import PairStrategy, stochastic_k
+from strategy import PairStrategy, stochastic_k, stochastic_d
 
 SSID = os.environ.get("PO_SSID", "").strip()
 BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "").strip()
@@ -125,6 +125,8 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
         c1h = current_candles(symbol, 3600)
         k1m = stochastic_k(c1m, 10)
         k1h = stochastic_k(c1h, 10)
+        d1m = stochastic_d(c1m, 10, 5)
+        d1h = stochastic_d(c1h, 10, 5)
         payout_raw = info.get("payout")
         payout = float(payout_raw) if payout_raw is not None else None
         server_now = float(client.get_server_timestamp())
@@ -137,7 +139,8 @@ def market(authorization: str | None = Header(default=None)) -> dict[str, Any]:
             "symbol": symbol, "name": info.get("name"), "payout": payout,
             "available": bool(info.get("is_available")),
             "tick": ({"time": ts, "price": price} if latest else None),
-            "stochastic": {"one_hour_k": k1h, "one_minute_k": k1m},
+            "stochastic": {"one_hour_k": k1h, "one_minute_k": k1m,
+                           "one_hour_d": d1h, "one_minute_d": d1m},
             "strategy": state,
             "history_ready": len(c1h) >= 10 and len(c1m) >= 10,
             "tick_fresh": tick_fresh,
