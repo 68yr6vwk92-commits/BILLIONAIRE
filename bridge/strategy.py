@@ -17,7 +17,7 @@ def stochastic_k(candles: list[dict], period: int = 10) -> float | None:
 @dataclass
 class PairStrategy:
     pending: str | None = None
-    last_signal_key: tuple | None = None
+    confirmation_active: bool = False
 
     def evaluate(self, pair: str, k1h: float | None, k1m: float | None,
                  payout: float | None, now_utc: datetime) -> dict:
@@ -33,19 +33,25 @@ class PairStrategy:
             return {"state": "waiting_for_verified_data", "signal": False}
         if self.pending == "upper" and k1h < 94:
             self.pending = None
+            self.confirmation_active = False
         elif self.pending == "lower" and k1h > 6:
             self.pending = None
+            self.confirmation_active = False
         if self.pending is None:
             if k1h >= 95:
                 self.pending = "upper"
             elif k1h <= 5:
                 self.pending = "lower"
         if self.pending is None:
+            self.confirmation_active = False
             return {"state": "watching", "signal": False}
         if payout < 85:
             return {"state": "payout_below_85", "signal": False, "pending": self.pending}
         confirmed = (self.pending == "upper" and k1m >= 95) or (self.pending == "lower" and k1m <= 5)
-        if confirmed:
-            self.last_signal_key = (self.pending, now_utc.timestamp())
+        if confirmed and not self.confirmation_active:
+            self.confirmation_active = True
             return {"state": "confirmed", "signal": True, "pending": self.pending, "notification": pair}
-        return {"state": "waiting_1m_confirmation", "signal": False, "pending": self.pending}
+        if not confirmed:
+            self.confirmation_active = False
+        return {"state": "confirmed" if confirmed else "waiting_1m_confirmation",
+                "signal": False, "pending": self.pending}
