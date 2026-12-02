@@ -82,21 +82,11 @@ def collect_market_snapshot() -> dict[str, Any]:
         d1m = stochastic_d(c1m, 10, 5)
         d1h = stochastic_d(c1h, 10, 5)
 
-        try:
-            payout_raw = client.get_payout(symbol)
-        except Exception:
-            payout_raw = info.get("payout")
-        if payout_raw is None:
-            payout_raw = info.get("payout")
-        payout = float(payout_raw) if payout_raw is not None else None
-        if payout is not None and 0 < payout <= 1:
-            payout *= 100
-
         tick_time_value = float(latest[0]) if latest else None
         tick_price_value = float(latest[1]) if latest else None
         tick_fresh = tick_time_value is not None and 0 <= (server_now - tick_time_value) <= 15
         if tick_fresh:
-            state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, payout, now)
+            state = strategies[symbol].evaluate(display_pair(symbol), k1h, k1m, now)
         else:
             state = {"state": "stale_or_missing_tick", "signal": False}
 
@@ -130,7 +120,6 @@ def collect_market_snapshot() -> dict[str, Any]:
         result.append({
             "symbol": symbol,
             "name": info.get("name"),
-            "payout": payout,
             "available": bool(info.get("is_available")),
             "tick": ({"time": tick_time_value, "price": tick_price_value} if latest else None),
             "stochastic": {
