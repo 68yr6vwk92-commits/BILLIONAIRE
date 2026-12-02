@@ -36,6 +36,35 @@ class OtcChartsClient {
     }).toList();
   }
 
+  /// One server-sent-events connection carries up to five OTC symbols on API Lite.
+  /// Free API keys do not include live streaming.
+  Stream<OtcTick> watchLiveTicks(String apiKey, List<String> symbols) async* {
+    if (symbols.isEmpty) throw const OtcDataException('Choose at least one OTC instrument.');
+    final uri = Uri.parse('$_base/v1/stream').replace(queryParameters: {'venue': 'otc', 'symbol': symbols.join(',')});
+    final request = http.Request('GET', uri)..headers.addAll({'Authorization': 'Bearer ${apiKey.trim()}', 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache'});
+    final response = await _http.send(request).timeout(const Duration(seconds: 20));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final body = await response.stream.bytesToString();
+      String detail = 'HTTP ${response.statusCode}';
+      try { detail = (jsonDecode(body) as Map<String, dynamic>)['error']?.toString() ?? detail; } catch (_) {}
+      throw OtcDataException(detail);
+    }
+    String eventName = '';
+    await for (final line in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (line.startsWith('event:')) { eventName = line.substring(6).trim(); continue; }
+      if (line.startsWith('data:')) {
+        final raw = line.substring(5).trim();
+        if (eventName == 'tick') {
+          final data = jsonDecode(raw) as Map<String, dynamic>;
+          yield OtcTick(symbol: data['symbol'] as String, price: (data['price'] as num).toDouble(), timeUtc: DateTime.fromMillisecondsSinceEpoch((data['time'] as num).toInt() * 1000, isUtc: true));
+        } else if (eventName == 'closed' || eventName == 'dropped' || eventName == 'unavailable') {
+          throw OtcDataException('OTC stream event $eventName: $raw');
+        }
+      }
+      if (line.isEmpty) eventName = '';
+    }
+  }
+
   Future<OtcPairSnapshot> fetchPairSnapshot(String apiKey, OtcInstrument instrument) async {
     if (instrument.open != true) throw OtcDataException('${instrument.name} is not currently open for trading.');
     if (instrument.payout == null) throw OtcDataException('Payout is unavailable for ${instrument.name}; the 85% filter cannot be verified.');
