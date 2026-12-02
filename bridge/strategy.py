@@ -1,7 +1,6 @@
 """Pure, read-only strategy calculations for BILLIONAIRE."""
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Iterable
+from datetime import datetime
 
 def stochastic_k(candles: list[dict], period: int = 10) -> float | None:
     if len(candles) < period:
@@ -32,13 +31,13 @@ class PairStrategy:
 
     def evaluate(self, pair: str, k1h: float | None, k1m: float | None,
                  payout: float | None, now_utc: datetime) -> dict:
-        local = now_utc.astimezone(timezone.utc).replace(tzinfo=None)
         # Tunisia is UTC+1; use UTC arithmetic, independent of host timezone.
         local_hour = (now_utc.hour + 1) % 24
         local_minute = now_utc.minute
         in_window = 300 <= local_hour * 60 + local_minute < 1320
         if not in_window:
             self.pending = None
+            self.confirmation_active = False
             return {"state": "outside_window", "signal": False}
         if k1h is None or k1m is None or payout is None:
             self.confirmation_active = False
