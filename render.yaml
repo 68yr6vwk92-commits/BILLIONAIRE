@@ -15,5 +15,9 @@ services:
         sync: false
       - key: BRIDGE_TOKEN
         generateValue: true
-      - key: OTC_SYMBOLS
-        value: EURUSD_otc,GBPUSD_otc,USDJPY_otc
+      - key: MAX_SUBSCRIPTION_CAPACITY
+        value: "100"
+      - key: SUBSCRIPTION_UTILIZATION
+        value: "0.70"
+      - key: PAYOUT_MIN
+        value: "85"
