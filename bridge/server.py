@@ -41,6 +41,14 @@ def display_pair(symbol: str) -> str:
     return symbol.replace("_", " ").upper()
 
 
+def payout_percent(value: Any) -> float:
+    try:
+        number = float(value)
+        return number * 100.0 if 0 < number <= 1 else number
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def authorize(authorization: str | None) -> None:
     if not BRIDGE_TOKEN or authorization != f"Bearer {BRIDGE_TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -61,6 +69,11 @@ def collect_market_snapshot() -> dict[str, Any]:
 
     for symbol in SUBSCRIBED_SYMBOLS:
         info = assets.get(symbol) or {}
+        current_payout = payout_percent(info.get("payout"))
+        if not info.get("is_available") or current_payout < PAYOUT_MIN:
+            # Keep the stream subscription, but never signal on a pair that
+            # has become unavailable or dropped below the payout threshold.
+            continue
 
         ticks = client.get_realtime_ticks(symbol, limit=500) or []
         ticks = sorted(ticks, key=lambda item: float(item[0]))
@@ -132,7 +145,7 @@ def collect_market_snapshot() -> dict[str, Any]:
             "symbol": symbol,
             "name": info.get("name"),
             "available": bool(info.get("is_available")),
-            "payout": info.get("payout"),
+            "payout": current_payout,
             "tick": ({"time": tick_time_utc, "price": tick_price_value} if latest else None),
             "stochastic": {
                 "one_hour_k": k1h, "one_minute_k": k1m,
@@ -211,13 +224,6 @@ async def lifespan(app: FastAPI):
         if assets:
             break
         time.sleep(0.25)
-
-    def payout_percent(value: Any) -> float:
-        try:
-            number = float(value)
-            return number * 100.0 if 0 < number <= 1 else number
-        except (TypeError, ValueError):
-            return 0.0
 
     eligible = []
     for symbol, info in assets.items():
