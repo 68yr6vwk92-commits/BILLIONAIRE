@@ -3,6 +3,7 @@ import asyncio
 import os
 import time
 import uuid
+import math
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -15,7 +16,12 @@ from candle_utils import add_tick, current_candles, tick_is_fresh, native_to_utc
 
 SSID = os.environ.get("PO_SSID", "").strip()
 BRIDGE_TOKEN = os.environ.get("BRIDGE_TOKEN", "").strip()
-SYMBOLS = [s.strip() for s in os.environ.get("OTC_SYMBOLS", "EURUSD_otc,GBPUSD_otc,USDJPY_otc").split(",") if s.strip()][:5]
+SUBSCRIPTION_CAPACITY = max(1, int(os.environ.get("MAX_SUBSCRIPTION_CAPACITY", "100")))
+UTILIZATION_RATIO = min(1.0, max(0.1, float(os.environ.get("SUBSCRIPTION_UTILIZATION", "0.70"))))
+PAYOUT_MIN = max(0.0, float(os.environ.get("PAYOUT_MIN", "85")))
+TARGET_SUBSCRIPTIONS = max(1, math.floor(SUBSCRIPTION_CAPACITY * UTILIZATION_RATIO))
+SYMBOLS: list[str] = []
+SUBSCRIBED_SYMBOLS: list[str] = []
 client: PocketOption | None = None
 history: dict[tuple[str, int], list[dict]] = {}
 forming: dict[tuple[str, int], dict] = {}
@@ -53,12 +59,8 @@ def collect_market_snapshot() -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     result = []
 
-    for symbol in SYMBOLS:
-        if not symbol.lower().endswith("_otc"):
-            continue
-        info = assets.get(symbol)
-        if not info or not info.get("is_available"):
-            continue
+    for symbol in SUBSCRIBED_SYMBOLS:
+        info = assets.get(symbol) or {}
 
         ticks = client.get_realtime_ticks(symbol, limit=500) or []
         ticks = sorted(ticks, key=lambda item: float(item[0]))
@@ -130,6 +132,7 @@ def collect_market_snapshot() -> dict[str, Any]:
             "symbol": symbol,
             "name": info.get("name"),
             "available": bool(info.get("is_available")),
+            "payout": info.get("payout"),
             "tick": ({"time": tick_time_utc, "price": tick_price_value} if latest else None),
             "stochastic": {
                 "one_hour_k": k1h, "one_minute_k": k1m,
@@ -145,6 +148,10 @@ def collect_market_snapshot() -> dict[str, Any]:
         "read_only": True,
         "observed_at_utc": now.isoformat(),
         "scanner": "running",
+        "subscription_capacity": SUBSCRIPTION_CAPACITY,
+        "utilization_ratio": UTILIZATION_RATIO,
+        "target_subscriptions": TARGET_SUBSCRIPTIONS,
+        "subscribed_count": len(SUBSCRIBED_SYMBOLS),
         "instruments": result,
     }
     latest_snapshot = snapshot
@@ -196,24 +203,44 @@ async def lifespan(app: FastAPI):
         client = None
         raise RuntimeError("WebSocket connected but server time did not synchronize.")
 
+    global SYMBOLS, SUBSCRIBED_SYMBOLS
     assets = {}
-    asset_deadline = time.time() + 20
+    asset_deadline = time.time() + 30
     while time.time() < asset_deadline:
         assets = client.get_assets() or {}
-        if any(assets.get(symbol, {}).get("is_available") for symbol in SYMBOLS):
+        if assets:
             break
         time.sleep(0.25)
 
-    subscribed_count = 0
-    subscribed_symbols = []
-    for symbol in SYMBOLS:
-        info = assets.get(symbol)
-        if not symbol.lower().endswith("_otc") or not info or not info.get("is_available"):
+    def payout_percent(value: Any) -> float:
+        try:
+            number = float(value)
+            return number * 100.0 if 0 < number <= 1 else number
+        except (TypeError, ValueError):
+            return 0.0
+
+    eligible = []
+    for symbol, info in assets.items():
+        if not symbol.lower().endswith("_otc") or not info.get("is_available"):
             continue
-        if not client.subscribe(symbol, period=60):
-            raise RuntimeError(f"Could not subscribe to live OTC stream for {symbol}.")
-        subscribed_count += 1
-        subscribed_symbols.append(symbol)
+        payout = payout_percent(info.get("payout"))
+        if payout >= PAYOUT_MIN:
+            eligible.append((symbol, payout))
+
+    # This is a configurable safety ceiling, not a verified broker maximum.
+    eligible.sort(key=lambda item: item[1], reverse=True)
+    SYMBOLS = [symbol for symbol, _ in eligible]
+    candidates = SYMBOLS[:TARGET_SUBSCRIPTIONS]
+    subscribed_symbols = []
+    for symbol in candidates:
+        try:
+            if client.subscribe(symbol, period=60):
+                subscribed_symbols.append(symbol)
+        except Exception:
+            continue
+
+    SUBSCRIBED_SYMBOLS = subscribed_symbols
+    subscribed_count = len(subscribed_symbols)
 
     for symbol in subscribed_symbols:
         tick_deadline = time.time() + 8
@@ -273,6 +300,12 @@ def health(authorization: str | None = Header(default=None)):
         "scanner_running": latest_snapshot is not None,
         "last_scan_utc": last_scan_utc,
         "scanner_error": scanner_error,
+        "payout_min": PAYOUT_MIN,
+        "subscription_capacity": SUBSCRIPTION_CAPACITY,
+        "utilization_ratio": UTILIZATION_RATIO,
+        "target_subscriptions": TARGET_SUBSCRIPTIONS,
+        "eligible_otc_count": len(SYMBOLS),
+        "subscribed_count": len(SUBSCRIBED_SYMBOLS),
         "read_only": True,
     }
 
