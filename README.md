@@ -35,7 +35,7 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 
 ## Unofficial Pocket Option read-only bridge (prototype)
 - `bridge/server.py` connects to the unofficial PocketOptionApi WebSocket client using `PO_SSID` as a private server environment secret.
-- The bridge subscribes to a maximum of five OTC symbols, loads historical 1-minute and 1-hour candles, incorporates buffered live ticks, and calculates intrabar %K.
+- The bridge discovers the full available OTC catalogue, filters for live payout >= 85%, then attempts up to 70% of a configurable subscription ceiling (default ceiling 100, target 70). The ceiling is a safety setting, not a verified Pocket Option maximum; the number actually subscribed is reported by /health. It loads historical 1-minute and 1-hour candles, incorporates buffered live ticks, and calculates intrabar %K.
 - The bridge exposes read-only `/health` and `/v1/market` endpoints only. There are no trade execution routes.
 - The bridge runs a one-second server-side scanner task while its process is awake, so strategy evaluation no longer depends on the phone requesting `/v1/market`. Scanner errors clear the cached snapshot so stale data is not served as current.
 - The candle aggregator updates a forming candle even when the broker's historical response already includes that candle; unit tests cover same-bucket updates, bucket rollover, and stale ticks.
@@ -46,4 +46,4 @@ A physical iPhone requires an appropriately signed and provisioned IPA. The Andr
 - Unit tests: `python -m unittest discover -s bridge -p 'test_*.py'`.
 
 
-Strategy update: the payout requirement has been removed. Signals are evaluated using the 1H/1M Stochastic thresholds and verified fresh OTC quotes only. A quote source must still be validated against Pocket Option before live alerts are trusted.
+Strategy payout filter: only currently available OTC pairs with a live payout of at least 85% are eligible for signals. The bridge re-checks payout and availability on each scan. Subscription headroom defaults to 70% of the configured ceiling (100 by default); this does not imply that the broker supports 100 simultaneous subscriptions. Validate live prices and subscription stability against Pocket Option before relying on alerts.
